@@ -47,7 +47,7 @@ pub fn download_address(text: &str) -> Option<Copied> {
 }
 
 /// `Aula%20de%20viol%C3%A3o.mp4` → `Aula de violão.mp4` (só para mostrar o nome).
-fn decode_percent(text: &str) -> String {
+pub(crate) fn decode_percent(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rajada — Novo download</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="pergunta.css">
+  <script src="pergunta.js" defer></script>
+</head>
+<body class="pergunta">
+  <svg class="sprites" aria-hidden="true" focusable="false">
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="1.5"/><path d="M10.5 9.5v5l4-2.5z"/></symbol>
+    <symbol id="i-musica" viewBox="0 0 24 24"><path d="M9.5 17.5V5.5l10-2v12"/><circle cx="7" cy="17.5" r="2.5"/><circle cx="17" cy="15.5" r="2.5"/></symbol>
+    <symbol id="i-programa" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 8.5h17M7 13l2.5 2L7 17M12 17h4"/></symbol>
+    <symbol id="i-compactado" viewBox="0 0 24 24"><path d="M4.5 8 12 4l7.5 4v8L12 20l-7.5-4z"/><path d="M4.5 8 12 12l7.5-4M12 12v8"/></symbol>
+    <symbol id="i-documento" viewBox="0 0 24 24"><path d="M6.5 3.5h7l4 4v13h-11z"/><path d="M13.5 3.5v4h4M9 12h6M9 15.5h6"/></symbol>
+    <symbol id="i-arquivo" viewBox="0 0 24 24"><path d="M6.5 3.5h7l4 4v13h-11z"/><path d="M13.5 3.5v4h4"/></symbol>
+    <symbol id="i-pasta" viewBox="0 0 24 24"><path d="M3.5 6.5a1 1 0 0 1 1-1h4.5l2 2.5h8.5a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-baixar" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.8 12 15.3l4.5-4.5M5 19.5h14"/></symbol>
+    <symbol id="i-relogio" viewBox="0 0 24 24"><circle cx="12" cy="12.5" r="7.5"/><path d="M12 8.5v4.2l2.8 1.8M9.5 2.8h5"/></symbol>
+  </svg>
+
+  <header class="p-topo">
+    <span class="p-tipo-icone"><svg class="ic"><use id="icone-tipo" href="#i-arquivo"/></svg></span>
+    <div class="p-titulo">
+      <h1>Novo download</h1>
+      <p id="nome-topo">Carregando…</p>
+    </div>
+  </header>
+
+  <form id="form-pergunta" class="p-corpo" novalidate>
+    <div class="p-linha">
+      <span class="p-rotulo">Endereço</span>
+      <span class="p-endereco" id="endereco"></span>
+    </div>
+    <div class="p-linha">
+      <span class="p-rotulo">Tamanho</span>
+      <span class="p-tamanho" id="tamanho" aria-live="polite">Consultando o site…</span>
+    </div>
+    <div class="p-linha">
+      <label class="p-rotulo" for="tipo">Tipo</label>
+      <select id="tipo" name="tipo"></select>
+    </div>
+    <div class="p-linha">
+      <label class="p-rotulo" for="caminho">Salvar como</label>
+      <div class="p-salvar">
+        <input id="caminho" name="caminho" type="text" spellcheck="false" autocomplete="off" aria-describedby="erro">
+        <button type="button" class="btn btn-quieto" id="procurar"><svg class="ic"><use href="#i-pasta"/></svg>Procurar…</button>
+      </div>
+    </div>
+    <label class="opcao p-nao-perguntar">
+      <input type="checkbox" id="nao-perguntar">
+      <span>Não perguntar de novo<small>Os próximos vão direto para a pasta padrão (dá para mudar nas Configurações).</small></span>
+    </label>
+    <p class="aviso-campo" id="erro" role="alert" hidden></p>
+
+    <footer class="p-rodape">
+      <button type="button" class="btn btn-quieto" id="cancelar">Cancelar</button>
+      <button type="button" class="btn" id="depois"><svg class="ic"><use href="#i-relogio"/></svg>Baixar depois</button>
+      <button type="submit" class="btn btn-principal" id="comecar"><svg class="ic"><use href="#i-baixar"/></svg>Começar a baixar</button>
+    </footer>
+  </form>
+</body>
+</html>

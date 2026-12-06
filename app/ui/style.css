@@ -294,6 +294,52 @@ body {
 }
 .status strong { color: var(--amarelo); font-weight: 700; }
 .status .contagem { margin-left: auto; }
+.status .creditos {
+  padding-left: 14px; border-left: 1px solid #3A3A37;
+  font-size: 12px; color: var(--giz-2);
+}
+.link-credito {
+  padding: 0; border: 0; background: none; color: var(--giz);
+  font: inherit; font-weight: 600; cursor: pointer;
+  text-decoration: underline; text-decoration-color: #5A5A55; text-underline-offset: 3px;
+}
+.link-credito:hover { color: var(--amarelo); text-decoration-color: currentColor; }
+
+/* ---------- Sobre o Rajada ---------- */
+
+.sobre {
+  width: min(460px, calc(100% - 40px)); padding: 0;
+  border: 0; border-radius: 10px;
+  background: var(--papel); color: var(--tinta);
+  box-shadow: var(--sombra);
+}
+.sobre::backdrop { background: rgb(14 14 14 / .45); }
+.sobre[open] { animation: sobre-entra .22s var(--saida); }
+@keyframes sobre-entra { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+
+.sobre-topo {
+  display: flex; align-items: center; gap: 14px;
+  padding: 18px 22px;
+  background: var(--preto); color: var(--giz);
+  border-radius: 10px 10px 0 0;
+}
+.sobre-topo img { border-radius: 8px; }
+.sobre-topo h2 { margin: 0; font: 800 22px/1.1 var(--fonte-forte); letter-spacing: -.02em; color: var(--amarelo); }
+.sobre-topo p { margin: 3px 0 0; font-size: 13px; color: var(--giz-2); }
+
+.sobre-corpo { padding: 18px 22px 4px; }
+.sobre-corpo p { margin: 0 0 10px; color: var(--tinta-2); }
+.sobre-dados { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 14px 0 16px; }
+.sobre-dados dt { font-weight: 600; color: var(--tinta-3); }
+.sobre-dados dd { margin: 0; font-weight: 600; }
+.sobre-links { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.sobre-rodape {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: 18px; padding: 12px 22px;
+  border-top: 1px solid var(--linha);
+}
+.sobre-rodape small { color: var(--tinta-3); }
 
 /* ---------- Avisos flutuantes ---------- */
 
@@ -389,6 +435,7 @@ input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: va
 }
 @media (max-width: 940px) {
   .c-desc { display: none; }
+  .creditos-licenca { display: none; }
   .corpo { grid-template-columns: 180px minmax(0, 1fr); }
   .marca span { display: none; }
 }

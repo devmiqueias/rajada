@@ -228,6 +228,14 @@ fn nudge_app() -> io::Result<()> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
+        // A ponte veio do navegador, que está na frente: ela pode deixar o Rajada trazer a
+        // janelinha "Novo download" para a frente com o foco (o Windows bloqueia por padrão).
+        // SAFETY: função sem ponteiros; falhar só significa que a janela não ganha o foco.
+        unsafe {
+            windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(
+                windows_sys::Win32::UI::WindowsAndMessaging::ASFW_ANY,
+            );
+        }
         const DETACHED_PROCESS: u32 = 0x0000_0008;
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
         const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;

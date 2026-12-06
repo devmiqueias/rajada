@@ -23,6 +23,8 @@ pub struct Settings {
     pub notify_on_finish: bool,
     /// Oferecer baixar quando a pessoa copia o endereço de um arquivo.
     pub watch_clipboard: bool,
+    /// Perguntar onde salvar cada download novo (janelinha "Novo download").
+    pub ask_where_to_save: bool,
     pub schedule: Schedule,
 }
 
@@ -36,6 +38,7 @@ impl Default for Settings {
             sort_by_category: true,
             notify_on_finish: true,
             watch_clipboard: true,
+            ask_where_to_save: true,
             schedule: Schedule::default(),
         }
     }

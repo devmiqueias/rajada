@@ -5,7 +5,8 @@ const api = globalThis.browser ?? globalThis.chrome;
 const HOST = "app.rajada.ponte";
 const MENU_ID = "rajada-baixar";
 const AMARELO = "#FFD60A";
-const IS_FIREFOX = typeof globalThis.browser !== "undefined";
+// O Chrome novo também tem `browser`; só o Firefox tem `runtime.getBrowserInfo`.
+const IS_FIREFOX = typeof api.runtime?.getBrowserInfo === "function";
 /** Por quanto tempo lembramos que um endereço veio de um formulário (POST). */
 const POST_MEMORY_MS = 2 * 60 * 1000;
 /** O mesmo endereço entregue de novo neste intervalo é ignorado (clique duplo, recarga). */
@@ -76,14 +77,16 @@ function baseName(path) {
 async function cookieHeader(url, storeId) {
   const base = { url };
   if (storeId) base.storeId = storeId;
-  if (IS_FIREFOX) base.firstPartyDomain = null; // necessário com isolamento por site
-  const attempts = [{ ...base, partitionKey: {} }, base];
+  // Do mais completo ao mais simples: cada navegador recusa os campos que não conhece.
+  // No Firefox com isolamento por site, `firstPartyDomain` é obrigatório.
+  const variants = IS_FIREFOX ? [{ ...base, firstPartyDomain: null }, base] : [base];
+  const attempts = variants.flatMap((v) => [{ ...v, partitionKey: {} }, v]);
   for (const query of attempts) {
     try {
       const cookies = await api.cookies.getAll(query);
       return cookies.map((c) => `${c.name}=${c.value}`).join("; ") || undefined;
     } catch {
-      // navegador antigo sem `partitionKey`: tenta a forma simples
+      // campo não suportado por este navegador: tenta a forma seguinte
     }
   }
   await remember(false, "Não consegui ler os cookies do site; downloads com login podem falhar.");

@@ -9,6 +9,7 @@ use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
+use crate::pergunta::Perguntas;
 use crate::settings::{self, Settings};
 
 pub struct AppPaths {
@@ -27,6 +28,8 @@ pub struct AppState {
     pub persist_enabled: bool,
     /// Avisos do início (ex.: configuração inválida), mostrados uma vez na interface.
     pub startup_warnings: Mutex<Vec<String>>,
+    /// Downloads esperando a pessoa dizer onde salvar.
+    pub perguntas: Perguntas,
 }
 
 impl AppState {
@@ -51,11 +54,6 @@ impl AppState {
 #[tauri::command]
 pub fn list_downloads(state: State<'_, AppState>) -> Vec<DownloadView> {
     state.manager.list()
-}
-
-#[tauri::command]
-pub fn add_download(state: State<'_, AppState>, url: String) -> Result<DownloadId, String> {
-    state.manager.add(&url).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -123,6 +121,24 @@ pub fn open_download(app: AppHandle, state: State<'_, AppState>, id: DownloadId)
 pub fn show_in_folder(app: AppHandle, state: State<'_, AppState>, id: DownloadId) -> Result<(), String> {
     let path = state.finished_path(id)?;
     app.opener().reveal_item_in_dir(path).map_err(|e| format!("Não consegui abrir a pasta: {e}"))
+}
+
+/// Endereços dos créditos ("Sobre o Rajada"). Ficam fixos aqui: a interface só escolhe qual abrir.
+const CREDIT_LINKS: [(&str, &str); 3] = [
+    ("github", "https://github.com/devmiqueias"),
+    ("linkedin", "https://www.linkedin.com/in/miqueias-brandao/"),
+    ("codigo", "https://github.com/devmiqueias/rajada"),
+];
+
+#[tauri::command]
+pub fn open_link(app: AppHandle, qual: String) -> Result<(), String> {
+    let url = CREDIT_LINKS.iter().find(|(key, _)| *key == qual).map(|(_, url)| *url).ok_or("Link desconhecido.")?;
+    app.opener().open_url(url, None::<&str>).map_err(|e| format!("Não consegui abrir o navegador: {e}"))
+}
+
+#[tauri::command]
+pub fn app_version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
 }
 
 #[tauri::command]

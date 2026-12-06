@@ -19,6 +19,9 @@ const PROGRAMS: &[&str] = &["exe", "msi", "msix", "appx", "apk", "dmg", "deb", "
 const VIDEO: &[&str] = &["mp4", "mkv", "avi", "mov", "webm", "wmv", "flv", "m4v", "ts"];
 
 impl Category {
+    /// Todos os tipos, na ordem em que aparecem para a pessoa.
+    pub const ALL: [Self; 6] = [Self::Compressed, Self::Documents, Self::Music, Self::Programs, Self::Video, Self::Other];
+
     /// Nome da subpasta dentro da pasta de downloads.
     pub fn folder(self) -> &'static str {
         match self {

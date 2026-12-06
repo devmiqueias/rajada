@@ -149,7 +149,35 @@
     <strong id="vel-total">Tudo parado</strong>
     <span id="resumo">Nenhum download em andamento</span>
     <span class="contagem" id="contagem"></span>
+    <small class="creditos">© 2026 <button type="button" class="link-credito" data-link="github" title="Abrir o GitHub de devmiqueias">@devmiqueias</button><span class="creditos-licenca"> · Software livre (Apache 2.0)</span> · <button type="button" class="link-credito" id="abrir-sobre" aria-haspopup="dialog">Sobre</button></small>
   </footer>
+
+  <dialog class="sobre" id="sobre" aria-labelledby="sobre-titulo">
+    <header class="sobre-topo">
+      <img src="marca.png" alt="" width="44" height="44">
+      <div>
+        <h2 id="sobre-titulo">Rajada</h2>
+        <p>Versão <span id="sobre-versao">—</span></p>
+      </div>
+    </header>
+    <div class="sobre-corpo">
+      <p>O nome vem das rajadas de vento: o arquivo chega em vários pedaços ao mesmo tempo, cada um soprando uma parte até o seu computador.</p>
+      <p>Um gerenciador de downloads livre, atual e eficiente, feito com Rust e Tauri para a comunidade de software livre.</p>
+      <dl class="sobre-dados">
+        <dt>Criado por</dt><dd>devmiqueias</dd>
+        <dt>Licença</dt><dd>Apache 2.0: use, estude, modifique e compartilhe.</dd>
+      </dl>
+      <div class="sobre-links">
+        <button type="button" class="btn btn-quieto" data-link="github"><svg class="ic"><use href="#i-abrir"/></svg>GitHub</button>
+        <button type="button" class="btn btn-quieto" data-link="linkedin"><svg class="ic"><use href="#i-abrir"/></svg>LinkedIn</button>
+        <button type="button" class="btn btn-quieto" data-link="codigo"><svg class="ic"><use href="#i-abrir"/></svg>Código-fonte</button>
+      </div>
+    </div>
+    <footer class="sobre-rodape">
+      <small>© 2026 devmiqueias</small>
+      <button type="button" class="btn btn-principal" id="fechar-sobre">Fechar</button>
+    </footer>
+  </dialog>
 
   <div class="avisos" id="avisos" role="status" aria-live="polite"></div>
   <p class="oculto" id="anuncio" role="status" aria-live="polite"></p>
@@ -220,6 +248,10 @@
           <label class="opcao">
             <input type="checkbox" name="watch_clipboard">
             <span>Perceber endereços de arquivos copiados<small>Quando você copia o endereço de um arquivo, o Rajada oferece baixar.</small></span>
+          </label>
+          <label class="opcao">
+            <input type="checkbox" name="ask_where_to_save">
+            <span>Perguntar onde salvar cada download<small>Abre uma janelinha com o nome e a pasta antes de começar.</small></span>
           </label>
           <p class="nota">Para pegar os downloads do navegador, instale a extensão do Rajada (pasta <code>extension</code>).</p>
         </fieldset>

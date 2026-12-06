@@ -156,6 +156,7 @@ async fn browser_download_with_login_fails_clearly_after_reopening() {
     let options = rajada_queue::AddOptions {
         file_name: Some("relatorio.pdf".into()),
         headers: rajada_queue::browser_headers(Some("sessao=1"), None, None),
+        ..Default::default()
     };
     before.add_with("http://127.0.0.1:9/relatorio.pdf", options).unwrap();
     save_queue(&saved, &before.export()).unwrap();
@@ -192,4 +193,62 @@ async fn removing_a_running_download_stops_it() {
     assert!(manager.get(id).is_none());
     assert!(!manager.is_busy());
     assert!(!manager.remove(id), "remover de novo não acha nada");
+}
+
+#[tokio::test]
+async fn chosen_folder_and_name_are_used_and_later_waits_for_the_user() {
+    let files = vec![("video.mp4", sample_bytes(256 * KB, 9))];
+    let (base, _root) = serve_files(&files).await;
+    let dest = tempfile::tempdir().unwrap();
+    let chosen = dest.path().join("Minha pasta");
+    let manager = Manager::new(config(dest.path(), 1, 0));
+    let options = rajada_queue::AddOptions {
+        file_name: Some("aula.mp4".into()),
+        dest_dir: Some(chosen.clone()),
+        start_paused: true,
+        ..Default::default()
+    };
+    let id = manager.add_with(&format!("{base}/video.mp4"), options).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(manager.get(id).unwrap().status, Status::Paused, "baixar depois não começa sozinho");
+
+    // Mudar a pasta padrão não mexe na pasta que a pessoa escolheu.
+    manager.reconfigure(config(&dest.path().join("outra"), 1, 0));
+    assert!(manager.resume(id));
+    wait_until(&manager, all_completed).await;
+    let path = manager.get(id).unwrap().path.unwrap();
+    assert_eq!(path, chosen.join("aula.mp4"));
+    assert_eq!(std::fs::read(path).unwrap(), files[0].1);
+}
+
+#[tokio::test]
+async fn chosen_folder_survives_reopening_and_a_new_default_folder() {
+    let dest = tempfile::tempdir().unwrap();
+    let chosen = dest.path().join("escolhida");
+    let before = Manager::new(config(dest.path(), 1, 0));
+    let options = rajada_queue::AddOptions { dest_dir: Some(chosen.clone()), start_paused: true, ..Default::default() };
+    before.add_with("http://127.0.0.1:9/a.zip", options).unwrap();
+
+    let after = Manager::new(config(dest.path(), 1, 0));
+    after.restore(before.export());
+    after.reconfigure(config(&dest.path().join("outra"), 1, 0));
+    let saved = after.export();
+    assert_eq!(saved[0].dest_dir, chosen);
+    assert_eq!(saved[0].status, Status::Paused);
+}
+
+#[tokio::test]
+async fn default_folder_follows_category_and_chosen_category_wins() {
+    let dest = tempfile::tempdir().unwrap();
+    let manager = Manager::new(config(dest.path(), 1, 0));
+    assert_eq!(manager.default_dir(Category::Video), dest.path().join(Category::Video.folder()));
+
+    let options = rajada_queue::AddOptions { category: Some(Category::Music), start_paused: true, ..Default::default() };
+    let id = manager.add_with("http://127.0.0.1:9/sem-extensao", options).unwrap();
+    assert_eq!(manager.get(id).unwrap().category, Category::Music);
+
+    let mut flat = config(dest.path(), 1, 0);
+    flat.sort_by_category = false;
+    manager.reconfigure(flat);
+    assert_eq!(manager.default_dir(Category::Video), dest.path());
 }

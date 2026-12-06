@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissões da janela principal do Rajada",
-  "windows": ["main"],
+  "description": "Permissões da janela principal e das janelinhas \"Novo download\" do Rajada",
+  "windows": ["main", "pedido-*"],
   "permissions": ["core:default"]
 }

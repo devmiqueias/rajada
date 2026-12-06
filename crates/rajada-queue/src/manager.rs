@@ -55,19 +55,36 @@ pub struct QueueConfig {
     pub speed_limit: u64,
 }
 
+impl QueueConfig {
+    /// Pasta padrão de um tipo de arquivo: a subpasta dele, ou a pasta principal.
+    pub fn default_dir(&self, category: Category) -> PathBuf {
+        if self.sort_by_category {
+            self.download_dir.join(category.folder())
+        } else {
+            self.download_dir.clone()
+        }
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum QueueError {
     #[error("endereço inválido (use http ou https): {0}")]
     InvalidUrl(String),
 }
 
-/// Extras de um download vindo do navegador.
+/// Opções de um download novo (vindo do navegador ou escolhidas na janela "Novo download").
 #[derive(Clone, Debug, Default)]
 pub struct AddOptions {
-    /// Nome que o navegador ia usar; `None` usa o nome dado pelo servidor.
+    /// Nome que o navegador ia usar (ou que a pessoa escolheu); `None` usa o nome dado pelo servidor.
     pub file_name: Option<String>,
     /// Cookies, página de origem e navegador. Ficam só na memória: nunca vão para o disco.
     pub headers: HeaderMap,
+    /// Pasta escolhida pela pessoa. Fica fixa: mudar a pasta padrão depois não a altera.
+    pub dest_dir: Option<PathBuf>,
+    /// Tipo escolhido pela pessoa; `None` deduz pelo nome ou endereço.
+    pub category: Option<Category>,
+    /// "Baixar depois": entra na lista pausado, esperando a pessoa mandar começar.
+    pub start_paused: bool,
 }
 
 struct Entry {
@@ -78,6 +95,8 @@ struct Entry {
     headers: HeaderMap,
     last_try: Option<u64>,
     dest_dir: PathBuf,
+    /// A pasta foi escolhida pela pessoa: `reconfigure` não mexe nela.
+    chosen_dir: bool,
     status: Status,
     progress: Arc<Progress>,
     /// `Some` enquanto existe uma tarefa rodando (ou terminando) para este item.
@@ -170,16 +189,16 @@ impl Manager {
         if !matches!(parsed.scheme(), "http" | "https") {
             return Err(QueueError::InvalidUrl(url.to_string()));
         }
-        let category = match options.file_name.as_deref() {
+        let category = options.category.unwrap_or_else(|| match options.file_name.as_deref() {
             Some(name) => Category::from_file_name(name),
             None => Category::from_url(parsed.as_str()),
-        };
+        });
         let id = {
             let mut inner = self.lock();
             let id = inner.next_id;
             inner.next_id += 1;
-            let base = inner.config.download_dir.clone();
-            let dest_dir = if inner.config.sort_by_category { base.join(category.folder()) } else { base };
+            let chosen_dir = options.dest_dir.is_some();
+            let dest_dir = options.dest_dir.unwrap_or_else(|| inner.config.default_dir(category));
             inner.entries.push(Entry {
                 id,
                 url: parsed.to_string(),
@@ -188,7 +207,8 @@ impl Manager {
                 headers: options.headers,
                 last_try: None,
                 dest_dir,
-                status: Status::Queued,
+                chosen_dir,
+                status: if options.start_paused { Status::Paused } else { Status::Queued },
                 progress: Arc::new(Progress::new()),
                 cancel: None,
                 path: None,
@@ -289,16 +309,20 @@ impl Manager {
         {
             let mut inner = self.lock();
             inner.config = QueueConfig { max_concurrent: config.max_concurrent.max(1), ..config };
-            let base = inner.config.download_dir.clone();
-            let by_category = inner.config.sort_by_category;
+            let config = inner.config.clone();
             for entry in inner.entries.iter_mut() {
-                let untouched = entry.cancel.is_none() && entry.progress.downloaded() == 0;
+                let untouched = entry.cancel.is_none() && entry.progress.downloaded() == 0 && !entry.chosen_dir;
                 if untouched && matches!(entry.status, Status::Queued | Status::Paused | Status::Failed) {
-                    entry.dest_dir = if by_category { base.join(entry.category.folder()) } else { base.clone() };
+                    entry.dest_dir = config.default_dir(entry.category);
                 }
             }
         }
         self.pump();
+    }
+
+    /// Pasta onde um arquivo deste tipo vai, se a pessoa não escolher outra.
+    pub fn default_dir(&self, category: Category) -> PathBuf {
+        self.lock().config.default_dir(category)
     }
 
     pub fn set_max_concurrent(&self, max: usize) {
@@ -340,6 +364,7 @@ impl Manager {
                 file_name: e.file_name.clone(),
                 needs_browser_session: e.headers.contains_key(rajada_core::COOKIE_HEADER),
                 last_try: e.last_try,
+                chosen_dir: e.chosen_dir,
             })
             .collect()
     }
@@ -370,6 +395,7 @@ impl Manager {
                 headers: HeaderMap::new(),
                 last_try: item.last_try,
                 dest_dir: item.dest_dir,
+                chosen_dir: item.chosen_dir,
                 status,
                 progress: Arc::new(Progress::restored(item.downloaded, item.total)),
                 cancel: None,

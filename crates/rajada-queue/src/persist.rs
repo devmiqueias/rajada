@@ -29,6 +29,9 @@ pub struct SavedItem {
     pub needs_browser_session: bool,
     #[serde(default)]
     pub last_try: Option<u64>,
+    /// A pasta foi escolhida pela pessoa (não segue mudanças da pasta padrão).
+    #[serde(default)]
+    pub chosen_dir: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -77,6 +80,7 @@ mod tests {
             file_name: None,
             needs_browser_session: false,
             last_try: None,
+            chosen_dir: false,
         }
     }
 

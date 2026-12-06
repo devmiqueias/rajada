@@ -5,6 +5,7 @@
 
 mod commands;
 mod copiados;
+mod pergunta;
 mod ponte;
 mod registro;
 mod settings;
@@ -39,7 +40,9 @@ fn main() {
         // Abrir o Rajada de novo traz a janela para a frente; vindo da ponte, só recolhe os pedidos.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if args.iter().any(|a| a == ponte::INBOX_FLAG) {
-                receive_from_browser(app);
+                // Fora do laço de eventos: abrir janelas aqui dentro pode travar no Windows.
+                let app = app.clone();
+                std::thread::spawn(move || receive_from_browser(&app));
             } else {
                 show_main_window(app);
             }
@@ -50,16 +53,17 @@ fn main() {
         .setup(|app| setup(app))
         .on_window_event(|window, event| {
             // Fechar a janela esconde: os downloads continuam na bandeja.
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" && TRAY_OK.load(Ordering::Relaxed) {
+            match event {
+                WindowEvent::CloseRequested { api, .. } if window.label() == "main" && TRAY_OK.load(Ordering::Relaxed) => {
                     api.prevent_close();
                     let _ = window.hide();
                 }
+                WindowEvent::Destroyed => pergunta::on_window_destroyed(window.app_handle(), window.label()),
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![
             commands::list_downloads,
-            commands::add_download,
             commands::pause_download,
             commands::resume_download,
             commands::remove_download,
@@ -71,6 +75,14 @@ fn main() {
             commands::open_download,
             commands::show_in_folder,
             commands::take_warnings,
+            commands::open_link,
+            commands::app_version,
+            pergunta::new_download,
+            pergunta::pending_info,
+            pergunta::probe_pending,
+            pergunta::answer_pending,
+            pergunta::cancel_pending,
+            pergunta::choose_save_path,
         ])
         .build(tauri::generate_context!())
         .expect("não foi possível iniciar o Rajada")
@@ -128,6 +140,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn Error>> {
         save_lock: Mutex::new(()),
         persist_enabled,
         startup_warnings: Mutex::new(warnings),
+        perguntas: Default::default(),
     });
     match build_tray(app) {
         Ok(()) => TRAY_OK.store(true, Ordering::Relaxed),
@@ -175,12 +188,18 @@ fn receive_from_browser(app: &AppHandle) {
         return;
     }
     let hidden = app.get_webview_window("main").is_none_or(|w| !w.is_visible().unwrap_or(false));
+    let ask_first = state.settings().ask_where_to_save;
     for request in requests {
         let label = request.nome.clone().unwrap_or_else(|| request.url.clone());
-        let options = AddOptions {
-            file_name: request.nome,
-            headers: browser_headers(request.cookie.as_deref(), request.origem.as_deref(), request.navegador.as_deref()),
-        };
+        let headers = browser_headers(request.cookie.as_deref(), request.origem.as_deref(), request.navegador.as_deref());
+        if ask_first {
+            // A janelinha "Novo download" aparece sozinha: não precisa de aviso.
+            if let Err(e) = pergunta::ask(app, &request.url, request.nome, headers) {
+                let _ = app.emit(watcher::ERROR_EVENT, format!("Não consegui receber {label}: {e}"));
+            }
+            continue;
+        }
+        let options = AddOptions { file_name: request.nome, headers, ..AddOptions::default() };
         let (title, body) = match state.manager.add_with(&request.url, options) {
             Ok(_) => ("Baixando no Rajada", label),
             Err(e) => {

@@ -19,6 +19,8 @@ const ERROR_EVENT = "rajada://erro";
 const RECEIVED_EVENT = "rajada://recebidos";
 /** A pessoa copiou o endereço de um arquivo. */
 const COPIED_EVENT = "rajada://copiado";
+/** A janelinha "Novo download" desligou a pergunta ("Não perguntar de novo"). */
+const SETTINGS_EVENT = "rajada://ajustes";
 
 const STATUS_LABEL = { Queued: "Na fila", Running: "Baixando", Paused: "Pausado", Completed: "Concluído", Failed: "Falhou" };
 const CATEGORY_LABEL = { Video: "Vídeo", Music: "Música", Programs: "Programa", Compressed: "Compactado", Documents: "Documento", Other: "Arquivo" };
@@ -504,8 +506,12 @@ async function addFromInput(event) {
   let lastAdded = null;
   for (const url of urls) {
     try {
-      lastAdded = await invoke("add_download", { url });
-      state.arriving.add(lastAdded);
+      // `null`: abriu a janelinha "Novo download"; o item entra na lista quando a pessoa responder.
+      const id = await invoke("new_download", { url });
+      if (id !== null) {
+        lastAdded = id;
+        state.arriving.add(id);
+      }
     } catch (error) {
       rejected.push(url);
       messages.push(`${url}: ${error}`);
@@ -578,6 +584,7 @@ function fillSettingsForm(s) {
   form.sort_by_category.checked = s.sort_by_category;
   form.notify_on_finish.checked = s.notify_on_finish;
   form.watch_clipboard.checked = s.watch_clipboard;
+  form.ask_where_to_save.checked = s.ask_where_to_save;
   form.shutdown_when_done.checked = s.schedule.shutdown_when_done;
   fillTime("#usar-inicio", "#hora-inicio", s.schedule.start_at);
   fillTime("#usar-parada", "#hora-parada", s.schedule.stop_at);
@@ -607,6 +614,7 @@ function readSettingsForm() {
     sort_by_category: form.sort_by_category.checked,
     notify_on_finish: form.notify_on_finish.checked,
     watch_clipboard: form.watch_clipboard.checked,
+    ask_where_to_save: form.ask_where_to_save.checked,
     schedule: {
       start_at: readTime("#usar-inicio", "#hora-inicio"),
       stop_at: readTime("#usar-parada", "#hora-parada"),
@@ -742,9 +750,10 @@ async function downloadCopied(button) {
   if (!url) return;
   button.disabled = true;
   try {
-    const id = await invoke("add_download", { url });
-    state.arriving.add(id);
+    const id = await invoke("new_download", { url });
     if (copiedUrl === url) hideCopied();
+    if (id === null) return;
+    state.arriving.add(id);
     await refresh();
     select(id);
     resumePolling();
@@ -837,12 +846,44 @@ function listen(event, handler) {
   tauri.event.listen(event, handler).catch((error) => toast(`Não consegui ligar os avisos do Rajada: ${error}`, true));
 }
 
+// ---------- Créditos e "Sobre o Rajada" ----------
+
+function openLink(which) {
+  invoke("open_link", { qual: which }).catch((error) => toast(String(error), true));
+}
+
+async function openAbout() {
+  const version = $("#sobre-versao");
+  if (version.textContent === "—") {
+    version.textContent = await invoke("app_version").catch(() => "—");
+  }
+  $("#sobre").showModal();
+}
+
+function wireCredits() {
+  for (const button of document.querySelectorAll("[data-link]")) {
+    button.addEventListener("click", () => openLink(button.dataset.link));
+  }
+  $("#abrir-sobre").addEventListener("click", openAbout);
+  $("#fechar-sobre").addEventListener("click", () => $("#sobre").close());
+  // Clique fora do quadro (no fundo escurecido) também fecha.
+  $("#sobre").addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) e.currentTarget.close();
+  });
+}
+
 async function start() {
   buildWeekdayButtons();
   wireEvents();
+  wireCredits();
   listen(ERROR_EVENT, (event) => toast(String(event.payload), true));
   listen(RECEIVED_EVENT, () => refresh().then(resumePolling).catch((error) => toast(String(error), true)));
   listen(COPIED_EVENT, (event) => offerCopied(event.payload));
+  listen(SETTINGS_EVENT, () => {
+    // Com o painel aberto, o "Salvar" não pode religar a pergunta sem querer.
+    if (currentSettings) currentSettings = { ...currentSettings, ask_where_to_save: false };
+    $("#form-ajustes").ask_where_to_save.checked = false;
+  });
   try {
     for (const warning of await invoke("take_warnings")) toast(warning, true);
   } catch (error) {

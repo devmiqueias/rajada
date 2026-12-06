@@ -1,0 +1,84 @@
+# Gera o instalador do Windows na nuvem do GitHub e o assina pela SignPath Foundation.
+# Roda ao publicar uma versão (etiqueta v0.1.0, v0.2.0…) ou à mão, em Actions > Run workflow.
+# Pull requests não disparam este fluxo: o segredo da assinatura nunca chega a código de terceiros.
+#
+# Precisa, no repositório (Settings > Secrets and variables > Actions):
+#   segredo  SIGNPATH_API_TOKEN        token do usuário "submitter" na SignPath
+#   variável SIGNPATH_ORGANIZATION_ID  identificador da organização na SignPath
+name: Instalador do Windows
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: instalador-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  instalador:
+    # Projetos livres na SignPath Foundation precisam usar as máquinas do próprio GitHub.
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v7
+
+      - name: Instalar o Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Reaproveitar compilações anteriores
+        uses: Swatinem/rust-cache@v2
+
+      - name: Instalar o Node (ferramenta do Tauri)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Rodar os testes
+        run: cargo test --workspace --locked
+
+      - name: Gerar o instalador
+        working-directory: app/src-tauri
+        run: npx --yes @tauri-apps/cli@2.13.0 build --bundles nsis
+
+      - name: Guardar o instalador sem assinatura
+        id: sem-assinatura
+        uses: actions/upload-artifact@v7
+        with:
+          name: instalador-sem-assinatura
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+      - name: Assinar pela SignPath Foundation
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: rajada
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: instalador
+          github-artifact-id: ${{ steps.sem-assinatura.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: assinado
+
+      - name: Conferir a assinatura
+        shell: pwsh
+        run: |
+          $arquivo = Get-ChildItem assinado -Filter *-setup.exe -Recurse | Select-Object -First 1
+          if (-not $arquivo) { throw "A SignPath não devolveu o instalador." }
+          $assinatura = Get-AuthenticodeSignature $arquivo.FullName
+          if ($assinatura.Status -ne 'Valid') { throw "Assinatura inválida: $($assinatura.Status)" }
+          "Assinado por: $($assinatura.SignerCertificate.Subject)"
+
+      - name: Guardar o instalador assinado
+        uses: actions/upload-artifact@v7
+        with:
+          name: instalador-assinado
+          path: assinado/**/*-setup.exe
+          if-no-files-found: error

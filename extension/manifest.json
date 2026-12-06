@@ -1,0 +1,49 @@
+{
+  "manifest_version": 3,
+  "name": "Rajada",
+  "description": "Passa os downloads do navegador para o Rajada: mais rápido, com retomada e pastas organizadas.",
+  "version": "0.1.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0GUoMmxSJVTHxF+5HGj4ujxcIVx/hlwOPTaK5foKobS4kZNCKDJ7j1jbmx3m9oYtfa2M0706LcpwL5hB94rWgjMF/1RzDNWYBU/FNcYKDUsk0FXR30JsHevCeo3w9VcEExpfnrzkJOpp9Jc3/JSSITrh3rjV14sZ7LScJzPQBzWl5et44Dh8Sq8C4XWhye3TFy4w8ulP+Rr6Z1nqcsHJK8/QQC4aMFsFUfrXzDORhHMM+Dncpl5a0xwKa4i4p9uJmmSGpedJIwYGQakFUFe+4nrMgZro188K/JrxqVTrm/ccqn5eyppXD01FdMrjxnIfQ9C917qp3aAQWJnfGI8d9QIDAQAB",
+  "permissions": [
+    "downloads",
+    "nativeMessaging",
+    "cookies",
+    "contextMenus",
+    "storage",
+    "webRequest"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "action": {
+    "default_title": "Rajada",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icones/16.png",
+      "32": "icones/32.png"
+    }
+  },
+  "icons": {
+    "16": "icones/16.png",
+    "32": "icones/32.png",
+    "48": "icones/48.png",
+    "128": "icones/128.png"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "rajada@rajada.app",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+[workspace]
+resolver = "2"
+members = ["crates/rajada-core", "crates/rajada-queue", "app/src-tauri"]
+
+[profile.release]
+# Desempenho máximo no executável final. `panic` continua "unwind" de propósito:
+# o motor transforma a pane de uma conexão em erro do download, sem derrubar o app.
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true

@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rajada</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <!-- Ícones desenhados para o Rajada: um traço só, pontas arredondadas. -->
+  <svg class="sprites" aria-hidden="true" focusable="false">
+    <symbol id="i-pausar" viewBox="0 0 24 24"><path d="M9 5.5v13M15 5.5v13"/></symbol>
+    <symbol id="i-retomar" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
+    <symbol id="i-repetir" viewBox="0 0 24 24"><path d="M19 11a7 7 0 1 1-2.2-5.1"/><path d="M17.5 3v3.6h-3.6"/></symbol>
+    <symbol id="i-remover" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7M10.5 10.5v6M13.5 10.5v6"/></symbol>
+    <symbol id="i-fechar" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-abrir" viewBox="0 0 24 24"><path d="M13.5 4.5h6v6M19.5 4.5 11 13"/><path d="M17 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1H10"/></symbol>
+    <symbol id="i-pasta" viewBox="0 0 24 24"><path d="M3.5 6.5a1 1 0 0 1 1-1h4.5l2 2.5h8.5a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-tudo-iniciar" viewBox="0 0 24 24"><path d="M4 6v12l7-6zM13 6v12l7-6z"/></symbol>
+    <symbol id="i-tudo-pausar" viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="1.5"/></symbol>
+    <symbol id="i-relogio" viewBox="0 0 24 24"><circle cx="12" cy="12.5" r="7.5"/><path d="M12 8.5v4.2l2.8 1.8M9.5 2.8h5"/></symbol>
+    <symbol id="i-ajustes" viewBox="0 0 24 24"><path d="M4 7.5h9M17.5 7.5H20M4 16.5h2.5M11 16.5h9"/><circle cx="15.2" cy="7.5" r="2.3"/><circle cx="8.8" cy="16.5" r="2.3"/></symbol>
+    <symbol id="i-baixar" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.8 12 15.3l4.5-4.5M5 19.5h14"/></symbol>
+    <symbol id="i-todos" viewBox="0 0 24 24"><path d="M4 7.5h16M4 12h16M4 16.5h16"/></symbol>
+    <symbol id="i-compactado" viewBox="0 0 24 24"><path d="M4.5 8 12 4l7.5 4v8L12 20l-7.5-4z"/><path d="M4.5 8 12 12l7.5-4M12 12v8"/></symbol>
+    <symbol id="i-documento" viewBox="0 0 24 24"><path d="M6.5 3.5h7l4 4v13h-11z"/><path d="M13.5 3.5v4h4M9 12h6M9 15.5h6"/></symbol>
+    <symbol id="i-musica" viewBox="0 0 24 24"><path d="M9.5 17.5V5.5l10-2v12"/><circle cx="7" cy="17.5" r="2.5"/><circle cx="17" cy="15.5" r="2.5"/></symbol>
+    <symbol id="i-programa" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 8.5h17M7 13l2.5 2L7 17M12 17h4"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="1.5"/><path d="M10.5 9.5v5l4-2.5z"/></symbol>
+    <symbol id="i-arquivo" viewBox="0 0 24 24"><path d="M6.5 3.5h7l4 4v13h-11z"/><path d="M13.5 3.5v4h4"/></symbol>
+    <symbol id="i-pendente" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-concluido" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m8.3 12.2 2.6 2.6 4.9-5.3"/></symbol>
+  </svg>
+
+  <header class="ferramentas" aria-label="Ações">
+    <div class="grupo" role="group" aria-label="Download selecionado">
+      <button type="button" class="ferr" id="acao-retomar" data-acao="retomar" disabled>
+        <svg class="ic"><use href="#i-retomar"/></svg><span class="rotulo">Retomar</span>
+      </button>
+      <button type="button" class="ferr" data-acao="pausar" disabled>
+        <svg class="ic"><use href="#i-pausar"/></svg><span class="rotulo">Pausar</span>
+      </button>
+      <button type="button" class="ferr" id="acao-remover" data-acao="remover" disabled>
+        <svg class="ic"><use href="#i-remover"/></svg><span class="rotulo">Remover</span>
+      </button>
+      <span class="separador" aria-hidden="true"></span>
+      <button type="button" class="ferr" data-acao="abrir" disabled>
+        <svg class="ic"><use href="#i-abrir"/></svg><span class="rotulo">Abrir</span>
+      </button>
+      <button type="button" class="ferr" data-acao="pasta" disabled>
+        <svg class="ic"><use href="#i-pasta"/></svg><span class="rotulo">Mostrar na pasta</span>
+      </button>
+    </div>
+    <span class="separador" aria-hidden="true"></span>
+    <div class="grupo" role="group" aria-label="Todos os downloads">
+      <button type="button" class="ferr" id="iniciar-tudo" disabled>
+        <svg class="ic"><use href="#i-tudo-iniciar"/></svg><span class="rotulo">Iniciar tudo</span>
+      </button>
+      <button type="button" class="ferr" id="pausar-tudo" disabled>
+        <svg class="ic"><use href="#i-tudo-pausar"/></svg><span class="rotulo">Pausar tudo</span>
+      </button>
+    </div>
+    <span class="separador" aria-hidden="true"></span>
+    <div class="grupo" role="group" aria-label="Ajustes">
+      <button type="button" class="ferr" id="abrir-agendador" aria-controls="ajustes" aria-expanded="false">
+        <svg class="ic"><use href="#i-relogio"/></svg><span class="rotulo">Agendador</span>
+      </button>
+      <button type="button" class="ferr" id="abrir-ajustes" aria-controls="ajustes" aria-expanded="false">
+        <svg class="ic"><use href="#i-ajustes"/></svg><span class="rotulo">Configurações</span>
+      </button>
+    </div>
+    <div class="marca">
+      <img src="marca.png" alt="" width="24" height="24">
+      <span>Rajada</span>
+    </div>
+  </header>
+
+  <form class="endereco-barra" id="form-colar" autocomplete="off">
+    <label for="endereco">Novo download</label>
+    <input id="endereco" name="endereco" type="text" inputmode="url" spellcheck="false"
+           placeholder="Cole aqui o endereço do arquivo">
+    <button class="btn btn-principal" type="submit">
+      <svg class="ic"><use href="#i-baixar"/></svg>Baixar
+    </button>
+  </form>
+  <p class="aviso-campo" id="erro-colar" role="alert" hidden></p>
+  <div role="status">
+    <div class="copiado" id="copiado" hidden>
+      <p>Você copiou o endereço de <strong id="copiado-nome"></strong>. Quer baixar?</p>
+      <button class="btn btn-principal" type="button" id="copiado-baixar">
+        <svg class="ic"><use href="#i-baixar"/></svg>Baixar
+      </button>
+      <button class="btn btn-quieto" type="button" id="copiado-ignorar">Agora não</button>
+    </div>
+  </div>
+
+  <div class="corpo">
+    <nav class="categorias" aria-labelledby="categorias-titulo">
+      <h2 id="categorias-titulo">Categorias</h2>
+      <ul class="arvore" id="categorias">
+        <li>
+          <button type="button" data-grupo="todos" aria-current="true">
+            <svg class="ic"><use href="#i-todos"/></svg>Todos os downloads<span class="n"></span>
+          </button>
+          <ul>
+            <li><button type="button" data-grupo="Compressed"><svg class="ic"><use href="#i-compactado"/></svg>Compactados<span class="n"></span></button></li>
+            <li><button type="button" data-grupo="Documents"><svg class="ic"><use href="#i-documento"/></svg>Documentos<span class="n"></span></button></li>
+            <li><button type="button" data-grupo="Music"><svg class="ic"><use href="#i-musica"/></svg>Músicas<span class="n"></span></button></li>
+            <li><button type="button" data-grupo="Programs"><svg class="ic"><use href="#i-programa"/></svg>Programas<span class="n"></span></button></li>
+            <li><button type="button" data-grupo="Video"><svg class="ic"><use href="#i-video"/></svg>Vídeos<span class="n"></span></button></li>
+            <li><button type="button" data-grupo="Other"><svg class="ic"><use href="#i-arquivo"/></svg>Outros<span class="n"></span></button></li>
+          </ul>
+        </li>
+        <li class="situacoes">
+          <button type="button" data-grupo="pendentes"><svg class="ic"><use href="#i-pendente"/></svg>Não concluídos<span class="n"></span></button>
+        </li>
+        <li>
+          <button type="button" data-grupo="concluidos"><svg class="ic"><use href="#i-concluido"/></svg>Concluídos<span class="n"></span></button>
+        </li>
+      </ul>
+    </nav>
+
+    <main class="tabela-area" id="lista">
+      <table class="tabela" role="grid" aria-label="Downloads" aria-describedby="ajuda-tabela">
+        <thead>
+          <tr>
+            <th scope="col" class="c-nome">Nome do arquivo</th>
+            <th scope="col" class="c-tam num">Tamanho</th>
+            <th scope="col" class="c-sit">Situação</th>
+            <th scope="col" class="c-resta num">Tempo restante</th>
+            <th scope="col" class="c-vel num">Velocidade</th>
+            <th scope="col" class="c-ult">Última tentativa</th>
+            <th scope="col" class="c-desc">Descrição</th>
+          </tr>
+        </thead>
+        <tbody id="linhas"></tbody>
+      </table>
+      <p class="oculto" id="ajuda-tabela">Setas escolhem o download; Enter abre ou retoma; Delete remove.</p>
+      <div class="vazio" id="vazio">
+        <svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg>
+        <h2 id="vazio-titulo">Nenhum download ainda</h2>
+        <p id="vazio-texto">Cole o endereço de um arquivo no campo lá em cima e clique em Baixar.</p>
+      </div>
+    </main>
+  </div>
+
+  <footer class="status">
+    <strong id="vel-total">Tudo parado</strong>
+    <span id="resumo">Nenhum download em andamento</span>
+    <span class="contagem" id="contagem"></span>
+  </footer>
+
+  <div class="avisos" id="avisos" role="status" aria-live="polite"></div>
+  <p class="oculto" id="anuncio" role="status" aria-live="polite"></p>
+
+  <div class="veu" id="veu" hidden></div>
+  <aside class="ajustes" id="ajustes" role="dialog" aria-modal="true" aria-labelledby="ajustes-titulo" hidden>
+    <form id="form-ajustes" novalidate>
+      <header class="ajustes-topo">
+        <h2 id="ajustes-titulo">Configurações</h2>
+        <button type="button" class="btn-icone" id="fechar-ajustes" aria-label="Fechar configurações">
+          <svg class="ic"><use href="#i-fechar"/></svg>
+        </button>
+      </header>
+
+      <div class="ajustes-corpo">
+        <fieldset>
+          <legend>Onde salvar</legend>
+          <div class="pasta">
+            <output id="pasta-atual" class="pasta-caminho"></output>
+            <button type="button" class="btn btn-quieto" id="escolher-pasta">
+              <svg class="ic"><use href="#i-pasta"/></svg>Escolher pasta
+            </button>
+          </div>
+          <label class="opcao">
+            <input type="checkbox" name="sort_by_category">
+            <span>Separar em pastas por tipo<small>Vídeos, Músicas, Programas, Compactados, Documentos e Outros</small></span>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Velocidade</legend>
+          <label class="campo">
+            <span>Downloads ao mesmo tempo<small>de 1 a 16</small></span>
+            <input type="number" name="max_concurrent" min="1" max="16" step="1" required>
+          </label>
+          <label class="campo">
+            <span>Conexões por download<small>mais conexões costumam baixar mais rápido; de 1 a 32</small></span>
+            <input type="number" name="connections_per_download" min="1" max="32" step="1" required>
+          </label>
+          <label class="campo">
+            <span>Limite de velocidade (KB/s)<small>0 deixa sem limite</small></span>
+            <input type="number" name="speed_limit_kbps" min="0" step="1" required>
+          </label>
+        </fieldset>
+
+        <fieldset id="agendador">
+          <legend>Agendador</legend>
+          <div class="hora">
+            <label class="opcao"><input type="checkbox" id="usar-inicio"><span>Começar às</span></label>
+            <input type="time" id="hora-inicio" aria-label="Horário para começar">
+          </div>
+          <div class="hora">
+            <label class="opcao"><input type="checkbox" id="usar-parada"><span>Parar às</span></label>
+            <input type="time" id="hora-parada" aria-label="Horário para parar">
+          </div>
+          <div class="dias" role="group" aria-labelledby="dias-rotulo">
+            <span id="dias-rotulo" class="dias-rotulo">Dias <small>nenhum marcado vale todos os dias</small></span>
+            <div class="dias-botoes" id="dias"></div>
+          </div>
+          <label class="opcao">
+            <input type="checkbox" name="shutdown_when_done">
+            <span>Desligar o computador quando tudo terminar<small>O Windows avisa e espera 60 segundos, dá para cancelar.</small></span>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Detector</legend>
+          <label class="opcao">
+            <input type="checkbox" name="watch_clipboard">
+            <span>Perceber endereços de arquivos copiados<small>Quando você copia o endereço de um arquivo, o Rajada oferece baixar.</small></span>
+          </label>
+          <p class="nota">Para pegar os downloads do navegador, instale a extensão do Rajada (pasta <code>extension</code>).</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Avisos</legend>
+          <label class="opcao">
+            <input type="checkbox" name="notify_on_finish">
+            <span>Avisar quando um download terminar ou falhar</span>
+          </label>
+        </fieldset>
+      </div>
+
+      <footer class="ajustes-rodape">
+        <p class="aviso-campo" id="erro-ajustes" role="alert" hidden></p>
+        <button type="button" class="btn btn-quieto" id="cancelar-ajustes">Cancelar</button>
+        <button type="submit" class="btn btn-principal">Salvar</button>
+      </footer>
+    </form>
+  </aside>
+
+  <template id="modelo-linha">
+    <tr class="linha" tabindex="-1" aria-selected="false">
+      <td class="c-nome"><span class="celula"><svg class="ic ic-tipo" aria-hidden="true"><use href="#i-arquivo"/></svg><span class="nome"></span><span class="novo" hidden>novo</span></span></td>
+      <td class="c-tam num"></td>
+      <td class="c-sit"><span class="sit"><span class="sit-texto"></span><span class="barra" role="progressbar" aria-valuemin="0" aria-valuemax="100"><span></span></span></span></td>
+      <td class="c-resta num"></td>
+      <td class="c-vel num"></td>
+      <td class="c-ult"></td>
+      <td class="c-desc"></td>
+    </tr>
+  </template>
+</body>
+</html>

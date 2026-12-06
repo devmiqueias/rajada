@@ -1,0 +1,6 @@
+/target
+*.part
+*.rajada
+*.rajada.tmp
+node_modules/
+/app/src-tauri/gen/

@@ -1,0 +1,131 @@
+//! Comandos chamados pela interface (via `invoke`). Cada um valida a entrada e
+//! devolve mensagens de erro já em português, prontas para mostrar.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
+
+use rajada_queue::{DownloadId, DownloadView, Manager, Schedule, Status};
+use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+
+use crate::settings::{self, Settings};
+
+pub struct AppPaths {
+    pub settings: PathBuf,
+    pub queue: PathBuf,
+}
+
+pub struct AppState {
+    pub manager: Manager,
+    pub settings: Mutex<Settings>,
+    pub schedule: Arc<RwLock<Schedule>>,
+    pub paths: AppPaths,
+    /// Uma gravação da lista por vez (vigia e saída do app usam o mesmo arquivo temporário).
+    pub save_lock: Mutex<()>,
+    /// Falso quando a lista salva não pôde ser lida nem copiada: não sobrescrever.
+    pub persist_enabled: bool,
+    /// Avisos do início (ex.: configuração inválida), mostrados uma vez na interface.
+    pub startup_warnings: Mutex<Vec<String>>,
+}
+
+impl AppState {
+    pub fn settings(&self) -> MutexGuard<'_, Settings> {
+        self.settings.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn finished_path(&self, id: DownloadId) -> Result<PathBuf, String> {
+        let path = self
+            .manager
+            .get(id)
+            .filter(|d| d.status == Status::Completed)
+            .and_then(|d| d.path)
+            .ok_or_else(|| "O arquivo ainda não está pronto.".to_string())?;
+        if !path.is_file() {
+            return Err("O arquivo não está mais na pasta (foi movido ou apagado).".into());
+        }
+        Ok(path)
+    }
+}
+
+#[tauri::command]
+pub fn list_downloads(state: State<'_, AppState>) -> Vec<DownloadView> {
+    state.manager.list()
+}
+
+#[tauri::command]
+pub fn add_download(state: State<'_, AppState>, url: String) -> Result<DownloadId, String> {
+    state.manager.add(&url).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn pause_download(state: State<'_, AppState>, id: DownloadId) -> bool {
+    state.manager.pause(id)
+}
+
+#[tauri::command]
+pub fn resume_download(state: State<'_, AppState>, id: DownloadId) -> bool {
+    state.manager.resume(id)
+}
+
+#[tauri::command]
+pub fn remove_download(state: State<'_, AppState>, id: DownloadId) -> bool {
+    state.manager.remove(id)
+}
+
+#[tauri::command]
+pub fn start_all(state: State<'_, AppState>) {
+    state.manager.start_all();
+}
+
+#[tauri::command]
+pub fn stop_all(state: State<'_, AppState>) {
+    state.manager.stop_all();
+}
+
+#[tauri::command]
+pub fn get_settings(state: State<'_, AppState>) -> Settings {
+    state.settings().clone()
+}
+
+/// Valida, grava em disco e só então aplica: se a gravação falhar, nada muda.
+#[tauri::command]
+pub fn save_settings(state: State<'_, AppState>, settings: Settings) -> Result<Settings, String> {
+    settings.validate()?;
+    std::fs::create_dir_all(&settings.download_dir)
+        .map_err(|e| format!("Não consegui usar a pasta {}: {e}", settings.download_dir.display()))?;
+    settings::save(&state.paths.settings, &settings).map_err(|e| format!("Não consegui salvar as configurações: {e}"))?;
+    state.manager.reconfigure(settings.queue_config());
+    *state.schedule.write().unwrap_or_else(|p| p.into_inner()) = settings.schedule.clone();
+    *state.settings() = settings.clone();
+    Ok(settings)
+}
+
+/// `async` para a janela de escolher pasta não travar a thread principal.
+#[tauri::command]
+pub async fn choose_folder(app: AppHandle) -> Option<String> {
+    app.dialog()
+        .file()
+        .blocking_pick_folder()
+        .and_then(|picked| picked.into_path().ok())
+        .map(|path| path.display().to_string())
+}
+
+#[tauri::command]
+pub fn open_download(app: AppHandle, state: State<'_, AppState>, id: DownloadId) -> Result<(), String> {
+    let path = state.finished_path(id)?;
+    app.opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(|e| format!("Não consegui abrir o arquivo: {e}"))
+}
+
+#[tauri::command]
+pub fn show_in_folder(app: AppHandle, state: State<'_, AppState>, id: DownloadId) -> Result<(), String> {
+    let path = state.finished_path(id)?;
+    app.opener().reveal_item_in_dir(path).map_err(|e| format!("Não consegui abrir a pasta: {e}"))
+}
+
+#[tauri::command]
+pub fn take_warnings(state: State<'_, AppState>) -> Vec<String> {
+    std::mem::take(&mut *state.startup_warnings.lock().unwrap_or_else(|p| p.into_inner()))
+}

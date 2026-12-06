@@ -1,0 +1,89 @@
+/* Mesma identidade do app: branco, tinta preta, amarelo só onde há ação. */
+:root {
+  --papel: #FFFFFF;
+  --chao: #F6F5F1;
+  --linha: #E4E2DA;
+  --tinta: #111111;
+  --tinta-2: #4B4A45;
+  --amarelo: #FFD60A;
+  --preto: #0E0E0E;
+  --falhou: #B3261E;
+  --falhou-fundo: #FDE7E5;
+  --ok: #1E6B3A;
+  --fonte: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  width: 300px;
+  margin: 0;
+  padding: 14px 16px 16px;
+  background: var(--papel);
+  color: var(--tinta);
+  font: 14px/1.4 var(--fonte);
+}
+
+.topo { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+
+.estado { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; font-weight: 600; }
+.ponto { width: 8px; height: 8px; border-radius: 50%; background: var(--tinta-2); }
+.estado[data-estado="ok"] .ponto { background: var(--ok); }
+.estado[data-estado="ausente"] { color: var(--falhou); }
+.estado[data-estado="ausente"] .ponto { background: var(--falhou); }
+
+.ajuda { margin: 4px 0 0; color: var(--tinta-2); font-size: 13px; }
+
+.opcao {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  align-items: start;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--linha);
+  cursor: pointer;
+}
+.opcao small { display: block; color: var(--tinta-2); font-size: 12px; }
+.opcao input { position: absolute; opacity: 0; pointer-events: none; }
+
+.chave {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 10px;
+  background: var(--linha);
+  transition: background-color .15s ease-out;
+}
+.chave::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--papel);
+  box-shadow: 0 1px 2px rgb(17 17 17 / .3);
+  transition: transform .15s ease-out;
+}
+.opcao input:checked + .chave { background: var(--preto); }
+.opcao input:checked + .chave::after { transform: translateX(14px); background: var(--amarelo); }
+.opcao input:focus-visible + .chave { outline: 2px solid var(--preto); outline-offset: 2px; }
+
+.ultimo { margin: 12px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--chao); font-size: 13px; overflow-wrap: anywhere; }
+.ultimo.is-erro { background: var(--falhou-fundo); color: var(--falhou); }
+
+.dica { margin: 12px 0 0; color: var(--tinta-2); font-size: 12px; }
+
+@media (forced-colors: active) {
+  .chave { border: 1px solid CanvasText; }
+  .opcao input:checked + .chave { background: Highlight; }
+  .chave::after { background: CanvasText; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chave, .chave::after { transition: none; }
+}

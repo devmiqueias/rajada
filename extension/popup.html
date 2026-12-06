@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Rajada</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <header class="topo">
+    <img src="icones/32.png" alt="" width="24" height="24">
+    <strong>Rajada</strong>
+  </header>
+
+  <p class="estado" id="estado" data-estado="procurando" role="status">
+    <span class="ponto" aria-hidden="true"></span>
+    <span id="estado-texto">Procurando o Rajada…</span>
+  </p>
+  <p class="ajuda" id="estado-ajuda" hidden>
+    Instale o Rajada e abra-o uma vez. Depois feche e abra o navegador.
+  </p>
+
+  <label class="opcao">
+    <input type="checkbox" id="ativo" checked aria-describedby="ativo-ajuda">
+    <span class="chave" aria-hidden="true"></span>
+    <span>Pegar os downloads do navegador<small id="ativo-ajuda">Desligado, o navegador baixa sozinho, como antes.</small></span>
+  </label>
+
+  <p class="ultimo" id="ultimo" hidden></p>
+
+  <p class="dica">Também dá para clicar com o botão direito num link e escolher <b>Baixar com o Rajada</b>.</p>
+</body>
+</html>

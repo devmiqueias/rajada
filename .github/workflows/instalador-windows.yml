@@ -5,6 +5,7 @@
 # Precisa, no repositório (Settings > Secrets and variables > Actions):
 #   segredo  SIGNPATH_API_TOKEN        token do usuário "submitter" na SignPath
 #   variável SIGNPATH_ORGANIZATION_ID  identificador da organização na SignPath
+# Sem a variável, os passos de assinatura são pulados e o instalador fica sem assinatura.
 name: Instalador do Windows
 
 on:
@@ -56,6 +57,8 @@ jobs:
           if-no-files-found: error
 
       - name: Assinar pela SignPath Foundation
+        # Só quando a SignPath estiver configurada; sem ela, fica o instalador sem assinatura.
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -68,6 +71,8 @@ jobs:
           output-artifact-directory: assinado
 
       - name: Conferir a assinatura
+        # Só quando a SignPath estiver configurada; sem ela, fica o instalador sem assinatura.
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
         shell: pwsh
         run: |
           $arquivo = Get-ChildItem assinado -Filter *-setup.exe -Recurse | Select-Object -First 1
@@ -77,6 +82,8 @@ jobs:
           "Assinado por: $($assinatura.SignerCertificate.Subject)"
 
       - name: Guardar o instalador assinado
+        # Só quando a SignPath estiver configurada; sem ela, fica o instalador sem assinatura.
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
         uses: actions/upload-artifact@v7
         with:
           name: instalador-assinado

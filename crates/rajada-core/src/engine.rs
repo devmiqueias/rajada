@@ -6,7 +6,9 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use futures_util::StreamExt;
-use reqwest::header::{HeaderMap, HeaderValue, CONTENT_RANGE, COOKIE, ETAG, IF_RANGE, RANGE, REFERER, USER_AGENT};
+use reqwest::header::{
+    HeaderMap, HeaderValue, CONTENT_RANGE, COOKIE, ETAG, IF_RANGE, RANGE, REFERER, USER_AGENT,
+};
 use reqwest::{Client, StatusCode};
 use tokio::io::AsyncWriteExt;
 use tokio::task::JoinHandle;
@@ -47,10 +49,21 @@ pub struct DownloadRequest {
 /// Cabeçalhos que fazem o Rajada baixar "como o navegador": cookies da sessão,
 /// página de origem e identificação do navegador. Só esses três passam; valores
 /// inválidos (com quebra de linha, por exemplo) são descartados.
-pub fn browser_headers(cookie: Option<&str>, referer: Option<&str>, user_agent: Option<&str>) -> HeaderMap {
+pub fn browser_headers(
+    cookie: Option<&str>,
+    referer: Option<&str>,
+    user_agent: Option<&str>,
+) -> HeaderMap {
     let mut headers = HeaderMap::new();
-    for (name, value) in [(COOKIE, cookie), (REFERER, referer), (USER_AGENT, user_agent)] {
-        let Some(value) = value.map(str::trim).filter(|v| !v.is_empty() && v.len() <= MAX_HEADER_BYTES) else {
+    for (name, value) in [
+        (COOKIE, cookie),
+        (REFERER, referer),
+        (USER_AGENT, user_agent),
+    ] {
+        let Some(value) = value
+            .map(str::trim)
+            .filter(|v| !v.is_empty() && v.len() <= MAX_HEADER_BYTES)
+        else {
             continue;
         };
         if let Ok(value) = HeaderValue::from_str(value) {
@@ -104,7 +117,11 @@ async fn download_once(
     let info = probe(client, &req.url, &req.headers).await?;
     progress.set_total(info.size);
     let name = sanitize_file_name(req.file_name.as_deref().unwrap_or(&info.file_name));
-    let Target { final_path, part_path, part } = target::reserve(&req.dest_dir, &name)?;
+    let Target {
+        final_path,
+        part_path,
+        part,
+    } = target::reserve(&req.dest_dir, &name)?;
 
     match info.size {
         Some(size) if info.resumable && size > 0 => {
@@ -178,7 +195,11 @@ impl Job {
             (Some(expected), Some(got)) => expected == got,
             _ => true,
         };
-        if range_ok && etag_ok { Ok(()) } else { Err(EngineError::RemoteChanged) }
+        if range_ok && etag_ok {
+            Ok(())
+        } else {
+            Err(EngineError::RemoteChanged)
+        }
     }
 }
 
@@ -199,7 +220,9 @@ struct Shared {
 
 impl Shared {
     fn lock(&self) -> MutexGuard<'_, Vec<Slot>> {
-        self.slots.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.slots
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn snapshot(&self) -> Vec<Segment> {
@@ -210,13 +233,19 @@ impl Shared {
     /// A divisão enxerga as gravações em andamento para não cortar no meio delas.
     fn claim(&self) -> Option<usize> {
         let mut slots = self.lock();
-        if let Some(idx) = slots.iter().position(|s| !s.claimed && !s.segment.is_complete()) {
+        if let Some(idx) = slots
+            .iter()
+            .position(|s| !s.claimed && !s.segment.is_complete())
+        {
             slots[idx].claimed = true;
             return Some(idx);
         }
         let views: Vec<Segment> = slots
             .iter()
-            .map(|s| Segment { done: s.segment.done + s.inflight, ..s.segment.clone() })
+            .map(|s| Segment {
+                done: s.segment.done + s.inflight,
+                ..s.segment.clone()
+            })
             .collect();
         let (next, new_idx) = split_largest(&views, MIN_SEGMENT)?;
         let old = std::mem::take(&mut *slots);
@@ -224,8 +253,18 @@ impl Shared {
             .into_iter()
             .enumerate()
             .map(|(i, view)| match old.get(i) {
-                Some(prev) => Slot { segment: Segment { done: prev.segment.done, ..view }, ..*prev },
-                None => Slot { segment: view, claimed: true, inflight: 0 },
+                Some(prev) => Slot {
+                    segment: Segment {
+                        done: prev.segment.done,
+                        ..view
+                    },
+                    ..*prev
+                },
+                None => Slot {
+                    segment: view,
+                    claimed: true,
+                    inflight: 0,
+                },
             })
             .collect();
         Some(new_idx)
@@ -280,7 +319,12 @@ struct PendingWrite {
 
 impl PendingWrite {
     fn new(idx: usize, offset: u64) -> Self {
-        Self { idx, offset, pieces: Vec::new(), len: 0 }
+        Self {
+            idx,
+            offset,
+            pieces: Vec::new(),
+            len: 0,
+        }
     }
 
     fn push(&mut self, piece: Bytes) {
@@ -327,14 +371,31 @@ impl PendingWrite {
     }
 }
 
-async fn segmented(job: Job, file: File, progress: Arc<Progress>, cancel: CancellationToken) -> Result<()> {
+async fn segmented(
+    job: Job,
+    file: File,
+    progress: Arc<Progress>,
+    cancel: CancellationToken,
+) -> Result<()> {
     let job = Arc::new(job);
     let segments = job.initial_segments(file.metadata()?.len());
     file.set_len(job.size)?;
-    progress.downloaded.store(segments.iter().map(|s| s.done).sum(), Ordering::Relaxed);
+    progress
+        .downloaded
+        .store(segments.iter().map(|s| s.done).sum(), Ordering::Relaxed);
 
-    let slots = segments.into_iter().map(|segment| Slot { segment, claimed: false, inflight: 0 }).collect();
-    let shared = Arc::new(Shared { slots: Mutex::new(slots), file });
+    let slots = segments
+        .into_iter()
+        .map(|segment| Slot {
+            segment,
+            claimed: false,
+            inflight: 0,
+        })
+        .collect();
+    let shared = Arc::new(Shared {
+        slots: Mutex::new(slots),
+        file,
+    });
     let run = cancel.child_token();
     let saver = spawn_state_saver(job.clone(), shared.clone(), run.clone());
 
@@ -411,11 +472,16 @@ async fn collect_first_error(workers: Vec<JoinHandle<Result<()>>>) -> Option<Eng
     for handle in workers {
         let outcome = match handle.await {
             Ok(outcome) => outcome,
-            Err(join) if join.is_panic() => Err(EngineError::Internal("um trabalhador parou inesperadamente".into())),
+            Err(join) if join.is_panic() => Err(EngineError::Internal(
+                "um trabalhador parou inesperadamente".into(),
+            )),
             Err(_) => Err(EngineError::Cancelled),
         };
         if let Err(e) = outcome {
-            if first.as_ref().is_none_or(|f| matches!(f, EngineError::Cancelled)) {
+            if first
+                .as_ref()
+                .is_none_or(|f| matches!(f, EngineError::Cancelled))
+            {
                 first = Some(e);
             }
         }
@@ -423,7 +489,12 @@ async fn collect_first_error(workers: Vec<JoinHandle<Result<()>>>) -> Option<Eng
     first
 }
 
-async fn worker(job: &Job, shared: &Arc<Shared>, progress: &AtomicU64, cancel: &CancellationToken) -> Result<()> {
+async fn worker(
+    job: &Job,
+    shared: &Arc<Shared>,
+    progress: &AtomicU64,
+    cancel: &CancellationToken,
+) -> Result<()> {
     while let Some(idx) = shared.claim() {
         let mut attempt = 0;
         loop {
@@ -455,7 +526,11 @@ async fn fetch_segment(
     let Some((from, to)) = shared.pending_range(idx) else {
         return Ok(());
     };
-    let mut request = job.client.get(&job.url).headers(job.headers.clone()).header(RANGE, format!("bytes={from}-{to}"));
+    let mut request = job
+        .client
+        .get(&job.url)
+        .headers(job.headers.clone())
+        .header(RANGE, format!("bytes={from}-{to}"));
     if let Some(validator) = job.info.if_range_validator() {
         request = request.header(IF_RANGE, validator);
     }
@@ -523,7 +598,11 @@ async fn receive(
 }
 
 /// Espera o limitador liberar `bytes`, sem impedir o cancelamento.
-async fn throttle(limiter: Option<&RateLimiter>, bytes: usize, cancel: &CancellationToken) -> Result<()> {
+pub(crate) async fn throttle(
+    limiter: Option<&RateLimiter>,
+    bytes: usize,
+    cancel: &CancellationToken,
+) -> Result<()> {
     let Some(limiter) = limiter else {
         return Ok(());
     };
@@ -543,7 +622,11 @@ async fn single_stream(
 ) -> Result<()> {
     let limiter = req.limiter.as_deref();
     progress.downloaded.store(0, Ordering::Relaxed);
-    let resp = client.get(&req.url).headers(req.headers.clone()).send().await?;
+    let resp = client
+        .get(&req.url)
+        .headers(req.headers.clone())
+        .send()
+        .await?;
     if !resp.status().is_success() {
         return Err(EngineError::Status(resp.status().as_u16()));
     }
@@ -559,7 +642,9 @@ async fn single_stream(
         let chunk = chunk?;
         throttle(limiter, chunk.len(), &cancel).await?;
         out.write_all(&chunk).await?;
-        progress.downloaded.fetch_add(chunk.len() as u64, Ordering::Relaxed);
+        progress
+            .downloaded
+            .fetch_add(chunk.len() as u64, Ordering::Relaxed);
     }
     out.flush().await?;
     out.into_inner().sync_data().await?;
@@ -609,7 +694,10 @@ mod tests {
     }
 
     fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {
-        pairs.iter().map(|(k, v)| (k.parse().unwrap(), v.parse().unwrap())).collect()
+        pairs
+            .iter()
+            .map(|(k, v)| (k.parse().unwrap(), v.parse().unwrap()))
+            .collect()
     }
 
     #[test]
@@ -618,28 +706,45 @@ mod tests {
         let good = headers(&[("content-range", "bytes 200-999/1000"), ("etag", "\"v1\"")]);
         assert!(j.check_response(&good, 200).is_ok());
         let wrong_start = headers(&[("content-range", "bytes 0-999/1000")]);
-        assert!(matches!(j.check_response(&wrong_start, 200), Err(EngineError::RemoteChanged)));
+        assert!(matches!(
+            j.check_response(&wrong_start, 200),
+            Err(EngineError::RemoteChanged)
+        ));
         let wrong_size = headers(&[("content-range", "bytes 200-999/2000")]);
         assert!(j.check_response(&wrong_size, 200).is_err());
         let wrong_etag = headers(&[("content-range", "bytes 200-999/1000"), ("etag", "\"v2\"")]);
         assert!(j.check_response(&wrong_etag, 200).is_err());
-        assert!(j.check_response(&HeaderMap::new(), 200).is_err(), "206 sem Content-Range");
+        assert!(
+            j.check_response(&HeaderMap::new(), 200).is_err(),
+            "206 sem Content-Range"
+        );
     }
 
     #[test]
     fn split_never_cuts_into_a_write_in_progress() {
         let dir = tempfile::tempdir().unwrap();
         let file = File::create(dir.path().join("f")).unwrap();
-        let seg = Segment { start: 0, end: 8 * MIN_SEGMENT, done: 0 };
+        let seg = Segment {
+            start: 0,
+            end: 8 * MIN_SEGMENT,
+            done: 0,
+        };
         let shared = Shared {
-            slots: Mutex::new(vec![Slot { segment: seg, claimed: true, inflight: 3 * MIN_SEGMENT }]),
+            slots: Mutex::new(vec![Slot {
+                segment: seg,
+                claimed: true,
+                inflight: 3 * MIN_SEGMENT,
+            }]),
             file,
         };
 
         let new_idx = shared.claim().expect("ainda cabe uma divisão");
 
         let segs = shared.snapshot();
-        assert!(segs[new_idx].start >= 3 * MIN_SEGMENT, "novo trecho começa depois da gravação em andamento");
+        assert!(
+            segs[new_idx].start >= 3 * MIN_SEGMENT,
+            "novo trecho começa depois da gravação em andamento"
+        );
         assert_eq!(segs[0].done, 0, "done não inclui bytes ainda não gravados");
     }
 
@@ -647,8 +752,19 @@ mod tests {
     fn reserve_stops_at_segment_end_and_commit_moves_bytes_to_done() {
         let dir = tempfile::tempdir().unwrap();
         let file = File::create(dir.path().join("f")).unwrap();
-        let seg = Segment { start: 0, end: 100, done: 0 };
-        let shared = Shared { slots: Mutex::new(vec![Slot { segment: seg, claimed: true, inflight: 0 }]), file };
+        let seg = Segment {
+            start: 0,
+            end: 100,
+            done: 0,
+        };
+        let shared = Shared {
+            slots: Mutex::new(vec![Slot {
+                segment: seg,
+                claimed: true,
+                inflight: 0,
+            }]),
+            file,
+        };
 
         assert_eq!(shared.reserve(0, 60), 60);
         assert_eq!(shared.reserve(0, 60), 40, "só cabe o que falta no trecho");
@@ -656,13 +772,21 @@ mod tests {
         assert!(!shared.commit(0, 60));
         shared.unreserve(0, 40);
         assert_eq!(shared.snapshot()[0].done, 60);
-        assert_eq!(shared.reserve(0, 100), 40, "a reserva liberada volta a valer");
+        assert_eq!(
+            shared.reserve(0, 100),
+            40,
+            "a reserva liberada volta a valer"
+        );
         assert!(shared.commit(0, 40), "trecho completo");
     }
 
     #[test]
     fn browser_headers_keep_only_valid_known_values() {
-        let h = browser_headers(Some("sessao=abc"), Some("https://site.com/pagina"), Some("Mozilla/5.0"));
+        let h = browser_headers(
+            Some("sessao=abc"),
+            Some("https://site.com/pagina"),
+            Some("Mozilla/5.0"),
+        );
         assert_eq!(h.len(), 3);
         assert_eq!(h[COOKIE], "sessao=abc");
 

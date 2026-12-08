@@ -24,7 +24,10 @@ impl RateLimiter {
     pub fn new(bytes_per_sec: u64) -> Self {
         Self {
             bytes_per_sec: AtomicU64::new(bytes_per_sec),
-            bucket: Mutex::new(Bucket { tokens: bytes_per_sec as f64, last_refill: Instant::now() }),
+            bucket: Mutex::new(Bucket {
+                tokens: bytes_per_sec as f64,
+                last_refill: Instant::now(),
+            }),
         }
     }
 
@@ -156,7 +159,8 @@ mod tests {
     async fn cancelled_waiter_does_not_spend_tokens() {
         let limiter = RateLimiter::new(100_000);
         limiter.acquire(100_000).await; // balde vazio
-        let gave_up = tokio::time::timeout(Duration::from_millis(100), limiter.acquire(90_000)).await;
+        let gave_up =
+            tokio::time::timeout(Duration::from_millis(100), limiter.acquire(90_000)).await;
         assert!(gave_up.is_err());
         // Em 100 ms entram 10 kB; se o desistente tivesse pago 90 kB, isto levaria ~0,9 s.
         let secs = timed(&limiter, 1, 10_000).await;

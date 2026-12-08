@@ -11,6 +11,10 @@ const IS_FIREFOX = typeof api.runtime?.getBrowserInfo === "function";
 const POST_MEMORY_MS = 2 * 60 * 1000;
 /** O mesmo endereço entregue de novo neste intervalo é ignorado (clique duplo, recarga). */
 const REPEAT_WINDOW_MS = 10 * 1000;
+/** Vídeos lembrados por aba (os mais recentes). */
+const MAX_VIDEOS_PER_TAB = 8;
+/** Tipos de conteúdo de uma lista de vídeo HLS. */
+const HLS_TYPES = ["application/vnd.apple.mpegurl", "application/x-mpegurl", "audio/mpegurl", "audio/x-mpegurl"];
 
 // ---------- Estado em memória (o service worker pode ser reiniciado; nada aqui é essencial) ----------
 
@@ -39,10 +43,11 @@ function seenWithin(map, key, windowMs) {
 }
 
 // Downloads que vêm de formulário (POST) não podem ser pedidos de novo pelo Rajada:
-// ficam com o navegador.
+// ficam com o navegador. Página nova na aba: esquece os vídeos da anterior.
 api.webRequest.onBeforeRequest.addListener(
   (details) => {
     if (details.method === "POST") rememberFor(postedUrls, details.url, POST_MEMORY_MS);
+    if (details.type === "main_frame" && details.tabId >= 0) forgetVideos(details.tabId);
   },
   { urls: ["<all_urls>"], types: ["main_frame", "sub_frame"] },
 );
@@ -108,11 +113,12 @@ function sameSite(url, referrer) {
   return !isWebAddress(referrer) || siteOf(url) === siteOf(referrer);
 }
 
-async function sendToRajada(url, referrer, fileName, storeId) {
+async function sendToRajada(url, referrer, fileName, storeId, video = false) {
   const message = {
     tipo: "baixar",
     url,
     nome: fileName,
+    video: video || undefined,
     origem: isWebAddress(referrer) ? referrer : undefined,
     // Link vindo de outro site: sem cookies (o navegador também não mandaria os protegidos).
     cookie: sameSite(url, referrer) ? await cookieHeader(url, storeId) : undefined,
@@ -220,9 +226,81 @@ api.contextMenus.onClicked.addListener((info, tab) => {
     .catch((error) => remember(false, String(error)));
 });
 
+// ---------- Vídeos da página (listas HLS .m3u8 pedidas pelo player) ----------
+
+const videosByTab = new Map(); // tabId -> [{ url, quando }]
+const videosReady = api.storage.session
+  .get("videos")
+  .then(({ videos = {} }) => {
+    for (const [tab, list] of Object.entries(videos)) videosByTab.set(Number(tab), list);
+  })
+  .catch(() => {});
+
+function saveVideos() {
+  api.storage.session.set({ videos: Object.fromEntries(videosByTab) }).catch(() => {});
+}
+
+function showVideoCount(tabId) {
+  const count = videosByTab.get(tabId)?.length ?? 0;
+  api.action.setBadgeText({ tabId, text: count ? String(count) : "" }).catch(() => {});
+  if (count) api.action.setBadgeBackgroundColor({ tabId, color: AMARELO }).catch(() => {});
+}
+
+function forgetVideos(tabId) {
+  if (!videosByTab.delete(tabId)) return;
+  saveVideos();
+  showVideoCount(tabId);
+}
+
+function isHlsResponse(details) {
+  if (/\.m3u8$/i.test(withoutQuery(details.url))) return true;
+  const type = details.responseHeaders?.find((h) => h.name.toLowerCase() === "content-type")?.value ?? "";
+  return HLS_TYPES.some((t) => type.toLowerCase().startsWith(t));
+}
+
+api.webRequest.onHeadersReceived.addListener(
+  (details) => {
+    if (details.tabId < 0 || details.statusCode >= 400 || !isWebAddress(details.url) || !isHlsResponse(details)) return;
+    videosReady.then(() => {
+      const list = videosByTab.get(details.tabId) ?? [];
+      if (list.some((v) => v.url === details.url)) return;
+      videosByTab.set(details.tabId, [...list, { url: details.url, quando: Date.now() }].slice(-MAX_VIDEOS_PER_TAB));
+      saveVideos();
+      showVideoCount(details.tabId);
+    });
+  },
+  { urls: ["<all_urls>"], types: ["xmlhttprequest", "media", "other"] },
+  ["responseHeaders"],
+);
+
+api.tabs.onRemoved.addListener((tabId) => forgetVideos(tabId));
+
+/** Nome do arquivo a partir do título da aba (sem caracteres proibidos no Windows). */
+function nameFromTitle(title) {
+  const clean = String(title ?? "").replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim();
+  return clean ? clean.slice(0, 120) : undefined;
+}
+
+async function sendVideo(message) {
+  const tab = await api.tabs.get(message.tabId).catch(() => null);
+  const reply = await sendToRajada(message.url, tab?.url, nameFromTitle(tab?.title), tab?.cookieStoreId, true);
+  await remember(reply.ok, reply.ok ? nameFromTitle(tab?.title) ?? withoutQuery(message.url) : reply.erro);
+  return reply;
+}
+
 // ---------- Janelinha ----------
 
 api.runtime.onMessage.addListener((message, _sender, respond) => {
+  if (message?.tipo === "videos") {
+    videosReady.then(() => respond({ videos: videosByTab.get(message.tabId) ?? [] }));
+    return true;
+  }
+  if (message?.tipo === "baixar-video" && isWebAddress(message.url)) {
+    sendVideo(message)
+      .then(respond)
+      .catch((error) => respond({ ok: false, erro: String(error?.message ?? error) }));
+    return true;
+  }
   if (message?.tipo !== "ping") return false;
   api.action.setBadgeText({ text: "" }).catch(() => {});
   api.runtime

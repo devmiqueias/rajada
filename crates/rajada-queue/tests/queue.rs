@@ -12,7 +12,9 @@ const MB: u64 = 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(20);
 
 fn sample_bytes(len: usize, seed: usize) -> Vec<u8> {
-    (0..len).map(|i| ((i * 13 + seed * 7 + i / 5) % 253) as u8).collect()
+    (0..len)
+        .map(|i| ((i * 13 + seed * 7 + i / 5) % 253) as u8)
+        .collect()
 }
 
 /// Sobe um servidor (com suporte a Range) servindo os arquivos dados.
@@ -35,13 +37,19 @@ fn config(dir: &Path, max_concurrent: usize, speed_limit: u64) -> QueueConfig {
         connections_per_download: 4,
         sort_by_category: true,
         speed_limit,
+        convert_to_mp4: false,
+        video_quality: Default::default(),
     }
 }
 
 async fn wait_until(manager: &Manager, mut done: impl FnMut(&Manager) -> bool) {
     let start = Instant::now();
     while !done(manager) {
-        assert!(start.elapsed() < TIMEOUT, "tempo esgotado: {:?}", manager.list());
+        assert!(
+            start.elapsed() < TIMEOUT,
+            "tempo esgotado: {:?}",
+            manager.list()
+        );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
@@ -52,8 +60,11 @@ fn all_completed(manager: &Manager) -> bool {
 
 #[tokio::test]
 async fn runs_at_most_max_concurrent_and_sorts_into_category_folders() {
-    let files: Vec<(&str, Vec<u8>)> =
-        vec![("a.zip", sample_bytes(512 * KB, 1)), ("b.zip", sample_bytes(512 * KB, 2)), ("c.pdf", sample_bytes(512 * KB, 3))];
+    let files: Vec<(&str, Vec<u8>)> = vec![
+        ("a.zip", sample_bytes(512 * KB, 1)),
+        ("b.zip", sample_bytes(512 * KB, 2)),
+        ("c.pdf", sample_bytes(512 * KB, 3)),
+    ];
     let (base, _root) = serve_files(&files).await;
     let dest = tempfile::tempdir().unwrap();
     let manager = Manager::new(config(dest.path(), 1, 2 * MB));
@@ -63,7 +74,11 @@ async fn runs_at_most_max_concurrent_and_sorts_into_category_folders() {
     }
     let mut max_running = 0;
     wait_until(&manager, |m| {
-        let running = m.list().iter().filter(|d| d.status == Status::Running).count();
+        let running = m
+            .list()
+            .iter()
+            .filter(|d| d.status == Status::Running)
+            .count();
         max_running = max_running.max(running);
         all_completed(m)
     })
@@ -72,7 +87,11 @@ async fn runs_at_most_max_concurrent_and_sorts_into_category_folders() {
     assert_eq!(max_running, 1);
     for (name, data) in &files {
         let folder = Category::from_file_name(name).folder();
-        assert_eq!(&std::fs::read(dest.path().join(folder).join(name)).unwrap(), data, "{name}");
+        assert_eq!(
+            &std::fs::read(dest.path().join(folder).join(name)).unwrap(),
+            data,
+            "{name}"
+        );
     }
 }
 
@@ -84,13 +103,23 @@ async fn pause_and_resume_finishes_byte_exact() {
     let manager = Manager::new(config(dest.path(), 2, MB));
     let id = manager.add(&format!("{base}/grande.iso")).unwrap();
 
-    wait_until(&manager, |m| m.get(id).is_some_and(|d| d.downloaded > MB + MB / 4)).await;
+    wait_until(&manager, |m| {
+        m.get(id).is_some_and(|d| d.downloaded > MB + MB / 4)
+    })
+    .await;
     assert!(manager.pause(id));
-    wait_until(&manager, |m| m.get(id).is_some_and(|d| d.status == Status::Paused)).await;
+    wait_until(&manager, |m| {
+        m.get(id).is_some_and(|d| d.status == Status::Paused)
+    })
+    .await;
     tokio::time::sleep(Duration::from_millis(200)).await; // pedaço em trânsito termina de gravar
     let paused_at = manager.get(id).unwrap().downloaded;
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(manager.get(id).unwrap().downloaded, paused_at, "pausado não baixa");
+    assert_eq!(
+        manager.get(id).unwrap().downloaded,
+        paused_at,
+        "pausado não baixa"
+    );
 
     manager.set_speed_limit(0);
     assert!(manager.resume(id));
@@ -111,10 +140,15 @@ async fn works_when_called_from_a_plain_thread() {
     // A interface chama a fila de threads que não são do Tokio.
     let from_ui = manager.clone();
     let url = format!("{base}/doc.pdf");
-    let id = std::thread::spawn(move || from_ui.add(&url).unwrap()).join().unwrap();
+    let id = std::thread::spawn(move || from_ui.add(&url).unwrap())
+        .join()
+        .unwrap();
     wait_until(&manager, all_completed).await;
 
-    assert_eq!(std::fs::read(manager.get(id).unwrap().path.unwrap()).unwrap(), data);
+    assert_eq!(
+        std::fs::read(manager.get(id).unwrap().path.unwrap()).unwrap(),
+        data
+    );
     assert!(!manager.has_pending());
 }
 
@@ -127,7 +161,10 @@ async fn reopened_app_resumes_saved_download_byte_exact() {
 
     let before = Manager::new(config(dest.path(), 1, MB));
     let id = before.add(&format!("{base}/video.mp4")).unwrap();
-    wait_until(&before, |m| m.get(id).is_some_and(|d| d.downloaded > MB + MB / 4)).await;
+    wait_until(&before, |m| {
+        m.get(id).is_some_and(|d| d.downloaded > MB + MB / 4)
+    })
+    .await;
     before.stop_all();
     wait_until(&before, |m| !m.is_busy()).await;
     tokio::time::sleep(Duration::from_millis(200)).await; // tarefa solta o .part
@@ -158,7 +195,9 @@ async fn browser_download_with_login_fails_clearly_after_reopening() {
         headers: rajada_queue::browser_headers(Some("sessao=1"), None, None),
         ..Default::default()
     };
-    before.add_with("http://127.0.0.1:9/relatorio.pdf", options).unwrap();
+    before
+        .add_with("http://127.0.0.1:9/relatorio.pdf", options)
+        .unwrap();
     save_queue(&saved, &before.export()).unwrap();
     let text = std::fs::read_to_string(&saved).unwrap();
     assert!(!text.contains("sessao=1"), "cookie nunca vai para o disco");
@@ -167,7 +206,11 @@ async fn browser_download_with_login_fails_clearly_after_reopening() {
     after.restore(load_queue(&saved).unwrap());
     let item = &after.list()[0];
     assert_eq!(item.status, Status::Failed);
-    assert!(item.error.as_deref().unwrap().contains("Baixe de novo pelo navegador"));
+    assert!(item
+        .error
+        .as_deref()
+        .unwrap()
+        .contains("Baixe de novo pelo navegador"));
 }
 
 #[tokio::test]
@@ -175,8 +218,14 @@ async fn rejects_non_http_urls() {
     let dest = tempfile::tempdir().unwrap();
     let manager = Manager::new(config(dest.path(), 1, 0));
 
-    assert!(matches!(manager.add("ftp://x.com/a.zip"), Err(QueueError::InvalidUrl(_))));
-    assert!(matches!(manager.add("C:\\Windows\\a.exe"), Err(QueueError::InvalidUrl(_))));
+    assert!(matches!(
+        manager.add("ftp://x.com/a.zip"),
+        Err(QueueError::InvalidUrl(_))
+    ));
+    assert!(matches!(
+        manager.add("C:\\Windows\\a.exe"),
+        Err(QueueError::InvalidUrl(_))
+    ));
     assert!(manager.list().is_empty());
 }
 
@@ -186,7 +235,10 @@ async fn removing_a_running_download_stops_it() {
     let dest = tempfile::tempdir().unwrap();
     let manager = Manager::new(config(dest.path(), 1, MB / 2));
     let id = manager.add(&format!("{base}/lento.mp4")).unwrap();
-    wait_until(&manager, |m| m.get(id).is_some_and(|d| d.status == Status::Running)).await;
+    wait_until(&manager, |m| {
+        m.get(id).is_some_and(|d| d.status == Status::Running)
+    })
+    .await;
 
     assert!(manager.remove(id));
 
@@ -208,9 +260,15 @@ async fn chosen_folder_and_name_are_used_and_later_waits_for_the_user() {
         start_paused: true,
         ..Default::default()
     };
-    let id = manager.add_with(&format!("{base}/video.mp4"), options).unwrap();
+    let id = manager
+        .add_with(&format!("{base}/video.mp4"), options)
+        .unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
-    assert_eq!(manager.get(id).unwrap().status, Status::Paused, "baixar depois não começa sozinho");
+    assert_eq!(
+        manager.get(id).unwrap().status,
+        Status::Paused,
+        "baixar depois não começa sozinho"
+    );
 
     // Mudar a pasta padrão não mexe na pasta que a pessoa escolheu.
     manager.reconfigure(config(&dest.path().join("outra"), 1, 0));
@@ -226,8 +284,14 @@ async fn chosen_folder_survives_reopening_and_a_new_default_folder() {
     let dest = tempfile::tempdir().unwrap();
     let chosen = dest.path().join("escolhida");
     let before = Manager::new(config(dest.path(), 1, 0));
-    let options = rajada_queue::AddOptions { dest_dir: Some(chosen.clone()), start_paused: true, ..Default::default() };
-    before.add_with("http://127.0.0.1:9/a.zip", options).unwrap();
+    let options = rajada_queue::AddOptions {
+        dest_dir: Some(chosen.clone()),
+        start_paused: true,
+        ..Default::default()
+    };
+    before
+        .add_with("http://127.0.0.1:9/a.zip", options)
+        .unwrap();
 
     let after = Manager::new(config(dest.path(), 1, 0));
     after.restore(before.export());
@@ -241,14 +305,69 @@ async fn chosen_folder_survives_reopening_and_a_new_default_folder() {
 async fn default_folder_follows_category_and_chosen_category_wins() {
     let dest = tempfile::tempdir().unwrap();
     let manager = Manager::new(config(dest.path(), 1, 0));
-    assert_eq!(manager.default_dir(Category::Video), dest.path().join(Category::Video.folder()));
+    assert_eq!(
+        manager.default_dir(Category::Video),
+        dest.path().join(Category::Video.folder())
+    );
 
-    let options = rajada_queue::AddOptions { category: Some(Category::Music), start_paused: true, ..Default::default() };
-    let id = manager.add_with("http://127.0.0.1:9/sem-extensao", options).unwrap();
+    let options = rajada_queue::AddOptions {
+        category: Some(Category::Music),
+        start_paused: true,
+        ..Default::default()
+    };
+    let id = manager
+        .add_with("http://127.0.0.1:9/sem-extensao", options)
+        .unwrap();
     assert_eq!(manager.get(id).unwrap().category, Category::Music);
 
     let mut flat = config(dest.path(), 1, 0);
     flat.sort_by_category = false;
     manager.reconfigure(flat);
     assert_eq!(manager.default_dir(Category::Video), dest.path());
+}
+
+/// Live simulada: a lista `.m3u8` (sem fim) é reescrita conforme "novos pedaços" saem.
+fn write_live_list(root: &Path, count: usize) {
+    let mut text = String::from("#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n");
+    for n in 0..count {
+        text += &format!("#EXTINF:1.0,\ns{n}.ts\n");
+    }
+    std::fs::write(root.join("canal-ao-vivo.m3u8"), text).unwrap();
+}
+
+#[tokio::test]
+async fn live_is_recorded_and_pausing_ends_it_keeping_the_file() {
+    let piece = |n| sample_bytes(10 * KB, n);
+    let (base, root) = serve_files(&[
+        ("s0.ts", piece(0)),
+        ("s1.ts", piece(1)),
+        ("s2.ts", piece(2)),
+    ])
+    .await;
+    write_live_list(root.path(), 1);
+    let dir = tempfile::tempdir().unwrap();
+    let manager = Manager::new(config(dir.path(), 2, 0));
+    let id = manager.add(&format!("{base}/canal-ao-vivo.m3u8")).unwrap();
+
+    wait_until(&manager, |m| {
+        m.get(id).is_some_and(|d| d.live && d.media_secs >= 1)
+    })
+    .await;
+    let view = manager.get(id).unwrap();
+    assert!(view.stream);
+    assert_eq!(view.category, Category::Video);
+
+    write_live_list(root.path(), 3);
+    wait_until(&manager, |m| m.get(id).is_some_and(|d| d.media_secs >= 3)).await;
+    assert!(manager.pause(id), "numa live, pausar encerra a gravação");
+    wait_until(&manager, all_completed).await;
+
+    let done = manager.get(id).unwrap();
+    assert!(!done.live);
+    let path = done.path.unwrap();
+    assert_eq!(path.file_name().unwrap(), "canal-ao-vivo.ts");
+    assert_eq!(
+        std::fs::read(path).unwrap(),
+        [piece(0), piece(1), piece(2)].concat()
+    );
 }

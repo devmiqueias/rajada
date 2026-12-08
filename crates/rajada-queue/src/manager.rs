@@ -4,7 +4,10 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use rajada_core::{download, new_client, Client, DownloadRequest, EngineError, HeaderMap, Progress, RateLimiter};
+use rajada_core::hls::{self, Quality, StreamRequest};
+use rajada_core::{
+    download, new_client, Client, DownloadRequest, EngineError, HeaderMap, Progress, RateLimiter,
+};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tokio::runtime::Handle;
@@ -34,14 +37,25 @@ pub struct DownloadView {
     pub downloaded: u64,
     pub total: Option<u64>,
     pub path: Option<PathBuf>,
+    /// Nome escolhido ou vindo do navegador, antes de existir o arquivo final.
+    pub file_name: Option<String>,
     pub error: Option<String>,
     /// Última vez que o download começou ou terminou (segundos desde 1970).
     pub last_try: Option<u64>,
+    /// Vídeo HLS (`.m3u8`): gravado em pedaços, pode ser uma live.
+    pub stream: bool,
+    /// Gravando uma live agora.
+    pub live: bool,
+    /// Segundos de vídeo já gravados (só vídeos HLS).
+    pub media_secs: u64,
 }
 
 /// Agora, em segundos desde 1970.
 fn now_secs() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or_default()
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default()
 }
 
 #[derive(Clone, Debug)]
@@ -53,6 +67,10 @@ pub struct QueueConfig {
     pub sort_by_category: bool,
     /// Bytes por segundo somando todos os downloads; `0` = sem limite.
     pub speed_limit: u64,
+    /// Vídeos HLS em `.ts` viram `.mp4` no fim (se houver FFmpeg).
+    pub convert_to_mp4: bool,
+    /// Qualidade padrão dos vídeos HLS.
+    pub video_quality: Quality,
 }
 
 impl QueueConfig {
@@ -85,6 +103,10 @@ pub struct AddOptions {
     pub category: Option<Category>,
     /// "Baixar depois": entra na lista pausado, esperando a pessoa mandar começar.
     pub start_paused: bool,
+    /// É um vídeo HLS mesmo sem terminar em `.m3u8` (o navegador viu o tipo do conteúdo).
+    pub stream: bool,
+    /// Qualidade escolhida para este vídeo; `None` usa a padrão.
+    pub quality: Option<Quality>,
 }
 
 struct Entry {
@@ -106,6 +128,10 @@ struct Entry {
     /// Removido pelo usuário, mas a tarefa ainda está terminando: some da lista e
     /// continua ocupando a vaga até `finish`.
     removed: bool,
+    stream: bool,
+    quality: Option<Quality>,
+    /// `Some` enquanto um vídeo HLS roda: encerra a gravação guardando o que chegou.
+    stop: Option<CancellationToken>,
 }
 
 impl Entry {
@@ -118,9 +144,18 @@ impl Entry {
             downloaded: self.progress.downloaded(),
             total: self.progress.total(),
             path: self.path.clone(),
+            file_name: self.file_name.clone(),
             error: self.error.clone(),
             last_try: self.last_try,
+            stream: self.stream,
+            live: self.progress.is_live(),
+            media_secs: self.progress.media_secs(),
         }
+    }
+
+    /// Live sendo gravada agora: pausar não faz sentido, o certo é encerrar a gravação.
+    fn recording_live(&self) -> bool {
+        self.stream && self.progress.is_live() && self.stop.is_some()
     }
 
     fn occupies_slot(&self) -> bool {
@@ -144,9 +179,14 @@ impl Inner {
     }
 }
 
+enum Job {
+    File(DownloadRequest),
+    Stream(StreamRequest, CancellationToken),
+}
+
 struct Start {
     id: DownloadId,
-    request: DownloadRequest,
+    job: Job,
     progress: Arc<Progress>,
     cancel: CancellationToken,
 }
@@ -170,12 +210,23 @@ impl Manager {
 
     pub fn with_runtime(config: QueueConfig, runtime: Handle) -> Self {
         let limiter = Arc::new(RateLimiter::new(config.speed_limit));
-        let inner = Inner { entries: Vec::new(), next_id: 1, config };
-        Self { inner: Arc::new(Mutex::new(inner)), client: new_client(), limiter, runtime }
+        let inner = Inner {
+            entries: Vec::new(),
+            next_id: 1,
+            config,
+        };
+        Self {
+            inner: Arc::new(Mutex::new(inner)),
+            client: new_client(),
+            limiter,
+            runtime,
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// Coloca um endereço http/https na fila e já inicia se houver vaga.
@@ -185,20 +236,27 @@ impl Manager {
 
     /// Como [`Manager::add`], com nome e cabeçalhos vindos do navegador.
     pub fn add_with(&self, url: &str, options: AddOptions) -> Result<DownloadId, QueueError> {
-        let parsed = url::Url::parse(url.trim()).map_err(|_| QueueError::InvalidUrl(url.to_string()))?;
+        let parsed =
+            url::Url::parse(url.trim()).map_err(|_| QueueError::InvalidUrl(url.to_string()))?;
         if !matches!(parsed.scheme(), "http" | "https") {
             return Err(QueueError::InvalidUrl(url.to_string()));
         }
-        let category = options.category.unwrap_or_else(|| match options.file_name.as_deref() {
-            Some(name) => Category::from_file_name(name),
-            None => Category::from_url(parsed.as_str()),
-        });
+        let stream = options.stream || hls::is_hls_url(parsed.as_str());
+        let category = options
+            .category
+            .unwrap_or_else(|| match options.file_name.as_deref() {
+                _ if stream => Category::Video,
+                Some(name) => Category::from_file_name(name),
+                None => Category::from_url(parsed.as_str()),
+            });
         let id = {
             let mut inner = self.lock();
             let id = inner.next_id;
             inner.next_id += 1;
             let chosen_dir = options.dest_dir.is_some();
-            let dest_dir = options.dest_dir.unwrap_or_else(|| inner.config.default_dir(category));
+            let dest_dir = options
+                .dest_dir
+                .unwrap_or_else(|| inner.config.default_dir(category));
             inner.entries.push(Entry {
                 id,
                 url: parsed.to_string(),
@@ -208,12 +266,19 @@ impl Manager {
                 last_try: None,
                 dest_dir,
                 chosen_dir,
-                status: if options.start_paused { Status::Paused } else { Status::Queued },
+                status: if options.start_paused {
+                    Status::Paused
+                } else {
+                    Status::Queued
+                },
                 progress: Arc::new(Progress::new()),
                 cancel: None,
                 path: None,
                 error: None,
                 removed: false,
+                stream,
+                quality: options.quality,
+                stop: None,
             });
             id
         };
@@ -229,11 +294,25 @@ impl Manager {
         if !matches!(entry.status, Status::Running | Status::Queued) {
             return false;
         }
+        if entry.recording_live() {
+            return entry.stop.as_ref().map(CancellationToken::cancel).is_some();
+        }
         if let Some(cancel) = &entry.cancel {
             cancel.cancel();
         }
         entry.status = Status::Paused;
         true
+    }
+
+    /// Encerra a gravação de uma live guardando o que já foi gravado.
+    pub fn stop_recording(&self, id: DownloadId) -> bool {
+        let mut inner = self.lock();
+        match inner.find_mut(id) {
+            Some(entry) if entry.recording_live() => {
+                entry.stop.as_ref().map(CancellationToken::cancel).is_some()
+            }
+            _ => false,
+        }
     }
 
     /// Volta um item pausado ou com erro para a fila.
@@ -282,7 +361,11 @@ impl Manager {
     pub fn start_all(&self) {
         {
             let mut inner = self.lock();
-            for entry in inner.entries.iter_mut().filter(|e| e.status == Status::Paused) {
+            for entry in inner
+                .entries
+                .iter_mut()
+                .filter(|e| e.status == Status::Paused)
+            {
                 entry.status = Status::Queued;
             }
         }
@@ -292,7 +375,17 @@ impl Manager {
     /// Usado pelo agendador: pausa tudo que está rodando ou esperando.
     pub fn stop_all(&self) {
         let mut inner = self.lock();
-        for entry in inner.entries.iter_mut().filter(|e| matches!(e.status, Status::Running | Status::Queued)) {
+        for entry in inner
+            .entries
+            .iter_mut()
+            .filter(|e| matches!(e.status, Status::Running | Status::Queued))
+        {
+            if entry.recording_live() {
+                if let Some(stop) = &entry.stop {
+                    stop.cancel(); // live: encerra guardando o que foi gravado
+                }
+                continue;
+            }
             if let Some(cancel) = &entry.cancel {
                 cancel.cancel();
             }
@@ -308,11 +401,20 @@ impl Manager {
         self.limiter.set_rate(config.speed_limit);
         {
             let mut inner = self.lock();
-            inner.config = QueueConfig { max_concurrent: config.max_concurrent.max(1), ..config };
+            inner.config = QueueConfig {
+                max_concurrent: config.max_concurrent.max(1),
+                ..config
+            };
             let config = inner.config.clone();
             for entry in inner.entries.iter_mut() {
-                let untouched = entry.cancel.is_none() && entry.progress.downloaded() == 0 && !entry.chosen_dir;
-                if untouched && matches!(entry.status, Status::Queued | Status::Paused | Status::Failed) {
+                let untouched =
+                    entry.cancel.is_none() && entry.progress.downloaded() == 0 && !entry.chosen_dir;
+                if untouched
+                    && matches!(
+                        entry.status,
+                        Status::Queued | Status::Paused | Status::Failed
+                    )
+                {
                     entry.dest_dir = config.default_dir(entry.category);
                 }
             }
@@ -345,7 +447,9 @@ impl Manager {
 
     /// `true` se há algo rodando ou esperando vaga.
     pub fn is_busy(&self) -> bool {
-        self.lock().visible().any(|e| matches!(e.status, Status::Running | Status::Queued))
+        self.lock()
+            .visible()
+            .any(|e| matches!(e.status, Status::Running | Status::Queued))
     }
 
     /// Foto da lista para salvar em disco.
@@ -365,6 +469,7 @@ impl Manager {
                 needs_browser_session: e.headers.contains_key(rajada_core::COOKIE_HEADER),
                 last_try: e.last_try,
                 chosen_dir: e.chosen_dir,
+                stream: e.stream,
             })
             .collect()
     }
@@ -402,13 +507,18 @@ impl Manager {
                 path: item.path,
                 error,
                 removed: false,
+                stream: item.stream,
+                quality: None,
+                stop: None,
             });
         }
     }
 
     /// `true` se ainda há algo por terminar, contando os pausados.
     pub fn has_pending(&self) -> bool {
-        self.lock().visible().any(|e| matches!(e.status, Status::Running | Status::Queued | Status::Paused))
+        self.lock()
+            .visible()
+            .any(|e| matches!(e.status, Status::Running | Status::Queued | Status::Paused))
     }
 
     /// Inicia itens da fila até preencher as vagas livres. O download roda numa
@@ -417,11 +527,18 @@ impl Manager {
     fn pump(&self) {
         for start in self.claim_free_slots() {
             let manager = self.clone();
-            let download_task = self.runtime.spawn(run(self.client.clone(), start.request, start.progress, start.cancel));
+            let download_task = self.runtime.spawn(run(
+                self.client.clone(),
+                start.job,
+                start.progress,
+                start.cancel,
+            ));
             self.runtime.spawn(async move {
-                let outcome = download_task
-                    .await
-                    .unwrap_or_else(|e| Err(EngineError::Internal(format!("o download parou inesperadamente: {e}"))));
+                let outcome = download_task.await.unwrap_or_else(|e| {
+                    Err(EngineError::Internal(format!(
+                        "o download parou inesperadamente: {e}"
+                    )))
+                });
                 manager.finish(start.id, outcome);
             });
         }
@@ -432,6 +549,8 @@ impl Manager {
         let busy = inner.entries.iter().filter(|e| e.occupies_slot()).count();
         let free = inner.config.max_concurrent.saturating_sub(busy);
         let connections = inner.config.connections_per_download;
+        let (convert_to_mp4, video_quality) =
+            (inner.config.convert_to_mp4, inner.config.video_quality);
         inner
             .entries
             .iter_mut()
@@ -443,16 +562,35 @@ impl Manager {
                 entry.last_try = Some(now_secs());
                 entry.cancel = Some(cancel.clone());
                 entry.error = None;
-                Start {
-                    id: entry.id,
-                    request: DownloadRequest {
+                let job = if entry.stream {
+                    let stop = CancellationToken::new();
+                    entry.stop = Some(stop.clone());
+                    Job::Stream(
+                        StreamRequest {
+                            url: entry.url.clone(),
+                            dest_dir: entry.dest_dir.clone(),
+                            file_name: entry.file_name.clone(),
+                            connections,
+                            limiter: Some(self.limiter.clone()),
+                            headers: entry.headers.clone(),
+                            quality: entry.quality.unwrap_or(video_quality),
+                            convert_to_mp4,
+                        },
+                        stop,
+                    )
+                } else {
+                    Job::File(DownloadRequest {
                         url: entry.url.clone(),
                         dest_dir: entry.dest_dir.clone(),
                         file_name: entry.file_name.clone(),
                         connections,
                         limiter: Some(self.limiter.clone()),
                         headers: entry.headers.clone(),
-                    },
+                    })
+                };
+                Start {
+                    id: entry.id,
+                    job,
                     progress: entry.progress.clone(),
                     cancel,
                 }
@@ -467,6 +605,7 @@ impl Manager {
                 inner.entries.remove(pos); // removido pelo usuário: agora sim libera a vaga
             } else if let Some(entry) = inner.find_mut(id) {
                 entry.cancel = None;
+                entry.stop = None;
                 entry.last_try = Some(now_secs());
                 match outcome {
                     Ok(path) => {
@@ -474,7 +613,9 @@ impl Manager {
                         entry.path = Some(path);
                     }
                     // Pausado/parado: o status já foi ajustado por quem cancelou.
-                    Err(EngineError::Cancelled) if entry.status == Status::Running => entry.status = Status::Paused,
+                    Err(EngineError::Cancelled) if entry.status == Status::Running => {
+                        entry.status = Status::Paused
+                    }
                     Err(EngineError::Cancelled) => {}
                     Err(err) if entry.status == Status::Running => {
                         entry.status = Status::Failed;
@@ -490,10 +631,18 @@ impl Manager {
 
 async fn run(
     client: Client,
-    request: DownloadRequest,
+    job: Job,
     progress: Arc<Progress>,
     cancel: CancellationToken,
 ) -> Result<PathBuf, EngineError> {
-    tokio::fs::create_dir_all(&request.dest_dir).await?;
-    download(&client, &request, progress, cancel).await
+    match job {
+        Job::File(request) => {
+            tokio::fs::create_dir_all(&request.dest_dir).await?;
+            download(&client, &request, progress, cancel).await
+        }
+        Job::Stream(request, stop) => {
+            tokio::fs::create_dir_all(&request.dest_dir).await?;
+            hls::download_stream(&client, &request, progress, cancel, stop).await
+        }
+    }
 }

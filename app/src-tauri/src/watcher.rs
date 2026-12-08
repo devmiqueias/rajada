@@ -28,7 +28,11 @@ pub fn spawn(app: AppHandle) {
         loop {
             tokio::time::sleep(interval).await;
             let state = app.state::<AppState>();
-            interval = if state.manager.is_busy() { WATCH_INTERVAL } else { IDLE_INTERVAL };
+            interval = if state.manager.is_busy() {
+                WATCH_INTERVAL
+            } else {
+                IDLE_INTERVAL
+            };
             if let Some(message) = saver.tick(&app, &state).await {
                 let _ = app.emit(ERROR_EVENT, message);
             }
@@ -36,7 +40,12 @@ pub fn spawn(app: AppHandle) {
             last_status = Some(next);
             if state.settings().notify_on_finish {
                 for notice in summarize(notices) {
-                    let _ = app.notification().builder().title(notice.title).body(notice.body).show();
+                    let _ = app
+                        .notification()
+                        .builder()
+                        .title(notice.title)
+                        .body(notice.body)
+                        .show();
                 }
             }
         }
@@ -77,7 +86,9 @@ impl Saver {
         };
         let shape_changed = shape != self.last_shape;
         let progress_due = full != self.last_full
-            && self.last_saved_at.is_none_or(|at| at.elapsed() >= PROGRESS_SAVE_EVERY);
+            && self
+                .last_saved_at
+                .is_none_or(|at| at.elapsed() >= PROGRESS_SAVE_EVERY);
         if !shape_changed && !progress_due {
             return None;
         }
@@ -147,10 +158,17 @@ pub fn finished_since(
         .iter()
         .filter(|d| previous.get(&d.id).copied().unwrap_or(Status::Queued) != d.status)
         .filter_map(|d| match d.status {
-            Status::Completed => Some(Notice { title: "Download concluído".into(), body: display_name(d) }),
+            Status::Completed => Some(Notice {
+                title: "Download concluído".into(),
+                body: display_name(d),
+            }),
             Status::Failed => Some(Notice {
                 title: "Download falhou".into(),
-                body: format!("{}: {}", display_name(d), d.error.as_deref().unwrap_or("erro desconhecido")),
+                body: format!(
+                    "{}: {}",
+                    display_name(d),
+                    d.error.as_deref().unwrap_or("erro desconhecido")
+                ),
             }),
             _ => None,
         })
@@ -163,13 +181,19 @@ pub fn summarize(notices: Vec<Notice>) -> Vec<Notice> {
     if notices.len() <= MAX_SEPARATE_NOTICES {
         return notices;
     }
-    let failed = notices.iter().filter(|n| n.title == "Download falhou").count();
+    let failed = notices
+        .iter()
+        .filter(|n| n.title == "Download falhou")
+        .count();
     let done = notices.len() - failed;
     let body = match failed {
         0 => format!("{done} downloads concluídos."),
         _ => format!("{done} concluídos e {failed} com falha. Abra o Rajada para ver."),
     };
-    vec![Notice { title: "Downloads terminados".into(), body }]
+    vec![Notice {
+        title: "Downloads terminados".into(),
+        body,
+    }]
 }
 
 pub fn display_name(d: &DownloadView) -> String {
@@ -177,7 +201,13 @@ pub fn display_name(d: &DownloadView) -> String {
         .as_ref()
         .and_then(|p| p.file_name())
         .map(|n| n.to_string_lossy().into_owned())
-        .or_else(|| d.url.rsplit('/').find(|s| !s.is_empty()).map(str::to_string))
+        .or_else(|| d.file_name.clone())
+        .or_else(|| {
+            d.url
+                .rsplit('/')
+                .find(|s| !s.is_empty())
+                .map(str::to_string)
+        })
         .unwrap_or_else(|| d.url.clone())
 }
 
@@ -198,18 +228,38 @@ mod tests {
             downloaded: 0,
             total: None,
             path: (status == Status::Completed).then(|| PathBuf::from("C:/D/Vídeos/filme (1).mp4")),
-            error: (status == Status::Failed).then(|| "o servidor respondeu com o código 404".into()),
+            file_name: None,
+            error: (status == Status::Failed)
+                .then(|| "o servidor respondeu com o código 404".into()),
             last_try: None,
+            stream: false,
+            live: false,
+            media_secs: 0,
         }
     }
 
     #[test]
     fn notifies_only_on_transition() {
-        let (seen, on_load) = finished_since(&[view(1, Status::Completed), view(2, Status::Running)], None);
-        assert!(on_load.is_empty(), "o que já estava concluído ao abrir não avisa");
+        let (seen, on_load) = finished_since(
+            &[view(1, Status::Completed), view(2, Status::Running)],
+            None,
+        );
+        assert!(
+            on_load.is_empty(),
+            "o que já estava concluído ao abrir não avisa"
+        );
 
-        let (seen, notices) = finished_since(&[view(1, Status::Completed), view(2, Status::Completed)], Some(&seen));
-        assert_eq!(notices, vec![Notice { title: "Download concluído".into(), body: "filme (1).mp4".into() }]);
+        let (seen, notices) = finished_since(
+            &[view(1, Status::Completed), view(2, Status::Completed)],
+            Some(&seen),
+        );
+        assert_eq!(
+            notices,
+            vec![Notice {
+                title: "Download concluído".into(),
+                body: "filme (1).mp4".into()
+            }]
+        );
 
         let (_, again) = finished_since(&[view(2, Status::Completed)], Some(&seen));
         assert!(again.is_empty(), "não repete o aviso");
@@ -227,19 +277,37 @@ mod tests {
         let previous = HashMap::from([(3, Status::Running)]);
         let (_, notices) = finished_since(&[view(3, Status::Failed)], Some(&previous));
         assert_eq!(notices[0].title, "Download falhou");
-        assert!(notices[0].body.starts_with("filme.mp4: o servidor respondeu"));
+        assert!(notices[0]
+            .body
+            .starts_with("filme.mp4: o servidor respondeu"));
     }
 
     #[test]
     fn many_notices_become_one_summary() {
-        let few: Vec<Notice> = (0..3).map(|_| Notice { title: "Download concluído".into(), body: "a".into() }).collect();
+        let few: Vec<Notice> = (0..3)
+            .map(|_| Notice {
+                title: "Download concluído".into(),
+                body: "a".into(),
+            })
+            .collect();
         assert_eq!(summarize(few).len(), 3);
 
-        let mut many: Vec<Notice> = (0..4).map(|_| Notice { title: "Download concluído".into(), body: "a".into() }).collect();
-        many.push(Notice { title: "Download falhou".into(), body: "b".into() });
+        let mut many: Vec<Notice> = (0..4)
+            .map(|_| Notice {
+                title: "Download concluído".into(),
+                body: "a".into(),
+            })
+            .collect();
+        many.push(Notice {
+            title: "Download falhou".into(),
+            body: "b".into(),
+        });
         let summary = summarize(many);
         assert_eq!(summary.len(), 1);
-        assert_eq!(summary[0].body, "4 concluídos e 1 com falha. Abra o Rajada para ver.");
+        assert_eq!(
+            summary[0].body,
+            "4 concluídos e 1 com falha. Abra o Rajada para ver."
+        );
     }
 
     #[test]
@@ -248,6 +316,9 @@ mod tests {
         assert!(saver.report(Err(io::Error::other("disco cheio"))).is_some());
         assert!(saver.report(Err(io::Error::other("disco cheio"))).is_none());
         assert!(saver.report(Ok(())).is_none());
-        assert!(saver.report(Err(io::Error::other("disco cheio"))).is_some(), "volta a avisar depois de melhorar");
+        assert!(
+            saver.report(Err(io::Error::other("disco cheio"))).is_some(),
+            "volta a avisar depois de melhorar"
+        );
     }
 }

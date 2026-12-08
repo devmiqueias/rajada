@@ -223,6 +223,26 @@
           </label>
         </fieldset>
 
+        <fieldset>
+          <legend>Vídeos e lives</legend>
+          <label class="campo">
+            <span>Qualidade<small>quando o site oferece várias</small></span>
+            <select name="video_quality">
+              <option value="0">A melhor disponível</option>
+              <option value="2160">Até 4K (2160p)</option>
+              <option value="1080">Até Full HD (1080p)</option>
+              <option value="720">Até HD (720p)</option>
+              <option value="480">Até 480p</option>
+              <option value="360">Até 360p (gasta menos internet)</option>
+            </select>
+          </label>
+          <label class="opcao">
+            <input type="checkbox" name="convert_to_mp4">
+            <span>Converter os vídeos para MP4<small id="ffmpeg-dica">Usa o FFmpeg, se ele estiver instalado.</small></span>
+          </label>
+          <p class="nota">Vídeos protegidos (Netflix, Globoplay, pay-per-view) não são baixados.</p>
+        </fieldset>
+
         <fieldset id="agendador">
           <legend>Agendador</legend>
           <div class="hora">

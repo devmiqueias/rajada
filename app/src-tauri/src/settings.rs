@@ -3,13 +3,15 @@
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use rajada_queue::{QueueConfig, Schedule};
+use rajada_queue::{Quality, QueueConfig, Schedule};
 use serde::{Deserialize, Serialize};
 
 pub const MAX_CONCURRENT_RANGE: std::ops::RangeInclusive<usize> = 1..=16;
 pub const CONNECTIONS_RANGE: std::ops::RangeInclusive<usize> = 1..=32;
 /// ~10 GB/s: acima disso o número só pode ser erro de digitação.
 pub const MAX_SPEED_LIMIT_KBPS: u64 = 10_000_000;
+/// Qualidades oferecidas para vídeos (altura em pixels); 0 = a melhor disponível.
+pub const VIDEO_QUALITIES: [u32; 6] = [0, 2160, 1080, 720, 480, 360];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -25,6 +27,10 @@ pub struct Settings {
     pub watch_clipboard: bool,
     /// Perguntar onde salvar cada download novo (janelinha "Novo download").
     pub ask_where_to_save: bool,
+    /// Altura máxima dos vídeos (ex.: 720); 0 = a melhor disponível.
+    pub video_quality: u32,
+    /// Vídeos `.ts` viram `.mp4` no fim, se houver FFmpeg no computador.
+    pub convert_to_mp4: bool,
     pub schedule: Schedule,
 }
 
@@ -39,6 +45,8 @@ impl Default for Settings {
             notify_on_finish: true,
             watch_clipboard: true,
             ask_where_to_save: true,
+            video_quality: 0,
+            convert_to_mp4: true,
             schedule: Schedule::default(),
         }
     }
@@ -52,17 +60,24 @@ impl Settings {
             connections_per_download: self.connections_per_download,
             sort_by_category: self.sort_by_category,
             speed_limit: self.speed_limit_kbps.saturating_mul(1024),
+            convert_to_mp4: self.convert_to_mp4,
+            video_quality: video_quality(self.video_quality),
         }
     }
 
     /// Confere o que veio da interface antes de aplicar.
     pub fn validate(&self) -> Result<(), String> {
-        let escapes = self.download_dir.components().any(|c| matches!(c, std::path::Component::ParentDir));
+        let escapes = self
+            .download_dir
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir));
         if !self.download_dir.is_absolute() || escapes {
             return Err("Escolha uma pasta de downloads válida.".into());
         }
         if self.speed_limit_kbps > MAX_SPEED_LIMIT_KBPS {
-            return Err(format!("Limite de velocidade: use até {MAX_SPEED_LIMIT_KBPS} KB/s (0 deixa sem limite)."));
+            return Err(format!(
+                "Limite de velocidade: use até {MAX_SPEED_LIMIT_KBPS} KB/s (0 deixa sem limite)."
+            ));
         }
         if !MAX_CONCURRENT_RANGE.contains(&self.max_concurrent) {
             return Err(format!(
@@ -70,6 +85,9 @@ impl Settings {
                 MAX_CONCURRENT_RANGE.start(),
                 MAX_CONCURRENT_RANGE.end()
             ));
+        }
+        if !VIDEO_QUALITIES.contains(&self.video_quality) {
+            return Err("Escolha uma qualidade de vídeo da lista.".into());
         }
         if !CONNECTIONS_RANGE.contains(&self.connections_per_download) {
             return Err(format!(
@@ -82,14 +100,31 @@ impl Settings {
     }
 }
 
+/// Altura escolhida → qualidade do motor (0 = a melhor).
+pub fn video_quality(height: u32) -> Quality {
+    if height == 0 {
+        Quality::Best
+    } else {
+        Quality::MaxHeight(height)
+    }
+}
+
 /// Lê as configurações. Arquivo ausente usa o padrão; arquivo inválido é guardado
 /// como `.bak` e devolve o padrão junto com um aviso para a interface.
 pub fn load(path: &Path, default_download_dir: PathBuf) -> (Settings, Option<String>) {
-    let defaults = Settings { download_dir: default_download_dir.clone(), ..Settings::default() };
+    let defaults = Settings {
+        download_dir: default_download_dir.clone(),
+        ..Settings::default()
+    };
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == ErrorKind::NotFound => return (defaults, None),
-        Err(e) => return (defaults, Some(format!("Não consegui ler as configurações: {e}"))),
+        Err(e) => {
+            return (
+                defaults,
+                Some(format!("Não consegui ler as configurações: {e}")),
+            )
+        }
     };
     match serde_json::from_slice::<Settings>(&bytes) {
         Ok(settings) if settings.validate().is_ok() => (settings, None),
@@ -112,18 +147,60 @@ mod tests {
     use super::*;
 
     fn valid(dir: &Path) -> Settings {
-        Settings { download_dir: dir.to_path_buf(), ..Settings::default() }
+        Settings {
+            download_dir: dir.to_path_buf(),
+            ..Settings::default()
+        }
     }
 
     #[test]
     fn rejects_out_of_range_values_and_relative_folder() {
         let dir = tempfile::tempdir().unwrap();
         assert!(valid(dir.path()).validate().is_ok());
-        assert!(Settings { max_concurrent: 0, ..valid(dir.path()) }.validate().is_err());
-        assert!(Settings { connections_per_download: 33, ..valid(dir.path()) }.validate().is_err());
-        assert!(Settings { download_dir: "relativa".into(), ..valid(dir.path()) }.validate().is_err());
-        assert!(Settings { download_dir: dir.path().join(".."), ..valid(dir.path()) }.validate().is_err());
-        assert!(Settings { speed_limit_kbps: MAX_SPEED_LIMIT_KBPS + 1, ..valid(dir.path()) }.validate().is_err());
+        assert!(Settings {
+            max_concurrent: 0,
+            ..valid(dir.path())
+        }
+        .validate()
+        .is_err());
+        assert!(Settings {
+            connections_per_download: 33,
+            ..valid(dir.path())
+        }
+        .validate()
+        .is_err());
+        assert!(Settings {
+            video_quality: 999,
+            ..valid(dir.path())
+        }
+        .validate()
+        .is_err());
+        assert!(Settings {
+            video_quality: 720,
+            ..valid(dir.path())
+        }
+        .validate()
+        .is_ok());
+        assert_eq!(video_quality(0), Quality::Best);
+        assert_eq!(video_quality(720), Quality::MaxHeight(720));
+        assert!(Settings {
+            download_dir: "relativa".into(),
+            ..valid(dir.path())
+        }
+        .validate()
+        .is_err());
+        assert!(Settings {
+            download_dir: dir.path().join(".."),
+            ..valid(dir.path())
+        }
+        .validate()
+        .is_err());
+        assert!(Settings {
+            speed_limit_kbps: MAX_SPEED_LIMIT_KBPS + 1,
+            ..valid(dir.path())
+        }
+        .validate()
+        .is_err());
     }
 
     #[test]
@@ -151,7 +228,10 @@ mod tests {
     fn save_then_load_round_trips_and_converts_speed() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.json");
-        let settings = Settings { speed_limit_kbps: 500, ..valid(dir.path()) };
+        let settings = Settings {
+            speed_limit_kbps: 500,
+            ..valid(dir.path())
+        };
 
         save(&path, &settings).unwrap();
 

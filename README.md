@@ -22,6 +22,11 @@ eficiente, feito com tecnologia moderna.
   endereços de arquivos copiados.
 - Pergunta onde salvar: cada download novo abre uma janelinha com o nome, o tamanho, o tipo e a
   pasta, com os botões "Começar a baixar" e "Baixar depois" (dá para desligar nas Configurações).
+- Baixa vídeos de streaming (HLS, `.m3u8`) e grava lives: a extensão mostra os vídeos da página
+  com os botões "Baixar" e "Gravar", e a gravação mostra o tempo e o tamanho até você clicar em
+  "Parar gravação". Escolhe a qualidade e converte para MP4 quando o
+  [FFmpeg](https://ffmpeg.org/) está instalado. Vídeos protegidos (DRM, criptografados) não são
+  baixados.
 - Agendador, limite de velocidade e avisos ao terminar; fica na bandeja sem atrapalhar.
 
 ## Telas

@@ -386,6 +386,13 @@ small { display: block; color: var(--tinta-3); font-size: 12.5px; font-weight: 4
 .campo { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .campo > span { font-weight: 600; }
 .campo input { width: 96px; text-align: right; }
+.campo select {
+  height: 32px; padding: 0 8px; min-width: 210px;
+  border: var(--traco) solid var(--linha-forte); border-radius: var(--raio);
+  background: var(--papel); color: var(--tinta); font: 400 14px/1 var(--fonte); cursor: pointer;
+}
+.campo select:hover { border-color: var(--tinta-3); }
+.campo select:focus-visible { border-color: var(--tinta); outline: 3px solid var(--amarelo); outline-offset: 0; }
 
 .opcao { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; font-weight: 600; }
 .opcao input { margin: 2px 0 0; }
@@ -426,6 +433,13 @@ input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: va
 @keyframes deslizar { from { transform: translateX(40px); opacity: 0; } }
 @keyframes chegar { from { transform: translateY(12px); opacity: 0; } }
 @keyframes chegar-linha { from { background: var(--amarelo); } }
+/* Live: barra cheia em amarelo, pulsando devagar enquanto grava. */
+.linha[data-status="Running"] .barra.is-aovivo > span {
+  width: 100% !important;
+  background: var(--amarelo);
+  animation: aovivo 1.6s ease-in-out infinite alternate;
+}
+@keyframes aovivo { from { opacity: .45; } to { opacity: 1; } }
 @keyframes incerto { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
 /* ---------- Janela menor: as colunas de detalhe saem primeiro ---------- */

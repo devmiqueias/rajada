@@ -91,6 +91,15 @@ function formatRemaining(seconds) {
   return rest ? `${hours} h ${rest} min` : `${hours} h`;
 }
 
+/** Duração gravada: "4:05" ou "1:02:09". */
+function formatDuration(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const pad = (n) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
 function formatLastTry(seconds) {
   if (!seconds) return "";
   const date = new Date(seconds * 1000);
@@ -109,6 +118,7 @@ function announce(message) {
 function displayName(d) {
   const fromPath = d.path ? d.path.split(/[\\/]/).pop() : "";
   if (fromPath) return fromPath;
+  if (d.file_name) return d.file_name;
   try {
     const last = new URL(d.url).pathname.split("/").filter(Boolean).pop();
     return last ? decodeURIComponent(last) : new URL(d.url).hostname;
@@ -292,7 +302,7 @@ function createRow(id) {
 function fillRow(row, d) {
   // Linha parada e sem mudança desde o último desenho: nada a fazer.
   const unseen = state.unseen.has(d.id);
-  const signature = `${d.status}|${d.downloaded}|${d.total}|${d.path}|${d.error}|${d.last_try}|${unseen}`;
+  const signature = `${d.status}|${d.downloaded}|${d.total}|${d.path}|${d.error}|${d.last_try}|${unseen}|${d.live}|${d.media_secs}`;
   if (d.status !== "Running" && state.rowSignature.get(d.id) === signature) return;
   state.rowSignature.set(d.id, signature);
   const name = displayName(d);
@@ -306,13 +316,19 @@ function fillRow(row, d) {
   setText(row, ".c-ult", formatLastTry(d.last_try));
   const description = d.status === "Failed"
     ? (d.error ?? "Erro desconhecido.")
-    : `${CATEGORY_LABEL[d.category] ?? "Arquivo"} de ${hostOf(d.url) || "endereço local"}`;
+    : `${d.live ? "Live" : CATEGORY_LABEL[d.category] ?? "Arquivo"} de ${hostOf(d.url) || "endereço local"}`;
   setText(row, ".c-desc", description);
   row.querySelector(".c-desc").title = description;
 }
 
 function fillProgress(row, d, name) {
   const bar = row.querySelector(".barra");
+  const recording = d.live && d.status === "Running";
+  bar.classList.toggle("is-aovivo", recording);
+  if (recording) {
+    fillRecording(row, bar, d, name);
+    return;
+  }
   const known = d.total != null && d.total > 0;
   const percent = d.status === "Completed" ? 100 : known ? Math.min(100, (d.downloaded / d.total) * 100) : 0;
   bar.classList.toggle("is-incerta", !known && d.status === "Running");
@@ -331,6 +347,17 @@ function fillProgress(row, d, name) {
   const progressText = known ? `${formatBytes(d.downloaded)} de ${formatBytes(d.total)}` : statusLabel(d.status);
   row.querySelector(".c-tam").title = known && d.status !== "Completed" ? progressText : "";
   bar.setAttribute("aria-valuetext", progressText);
+}
+
+/** Live sendo gravada: tempo gravado no lugar da porcentagem, tamanho que cresce. */
+function fillRecording(row, bar, d, name) {
+  const recorded = formatDuration(d.media_secs);
+  bar.removeAttribute("aria-valuenow");
+  bar.setAttribute("aria-label", `Gravação de ${name}`);
+  bar.setAttribute("aria-valuetext", `${recorded} gravados`);
+  setText(row, ".sit-texto", `Ao vivo · ${recorded}`);
+  setText(row, ".c-tam", d.downloaded > 0 ? formatBytes(d.downloaded) : "");
+  row.querySelector(".c-tam").title = "";
 }
 
 function fillPace(row, d) {
@@ -417,6 +444,12 @@ function renderToolbar() {
     pasta: status === "Completed",
   };
   for (const [action, on] of Object.entries(enabled)) toolbarButton(action).disabled = !on;
+  // Live: "pausar" não existe; o botão encerra a gravação e guarda o vídeo.
+  const live = Boolean(d?.live && status === "Running");
+  const pause = toolbarButton("pausar");
+  setText(pause, ".rotulo", live ? "Parar gravação" : "Pausar");
+  pause.querySelector("use").setAttribute("href", live ? "#i-tudo-pausar" : "#i-pausar");
+  pause.title = live ? "Encerrar a gravação e guardar o vídeo" : "";
   const retry = status === "Failed";
   const resume = toolbarButton("retomar");
   setText(resume, ".rotulo", retry ? "Tentar de novo" : "Retomar");
@@ -585,6 +618,8 @@ function fillSettingsForm(s) {
   form.notify_on_finish.checked = s.notify_on_finish;
   form.watch_clipboard.checked = s.watch_clipboard;
   form.ask_where_to_save.checked = s.ask_where_to_save;
+  form.video_quality.value = String(s.video_quality);
+  form.convert_to_mp4.checked = s.convert_to_mp4;
   form.shutdown_when_done.checked = s.schedule.shutdown_when_done;
   fillTime("#usar-inicio", "#hora-inicio", s.schedule.start_at);
   fillTime("#usar-parada", "#hora-parada", s.schedule.stop_at);
@@ -615,6 +650,8 @@ function readSettingsForm() {
     notify_on_finish: form.notify_on_finish.checked,
     watch_clipboard: form.watch_clipboard.checked,
     ask_where_to_save: form.ask_where_to_save.checked,
+    video_quality: Number(form.video_quality.value),
+    convert_to_mp4: form.convert_to_mp4.checked,
     schedule: {
       start_at: readTime("#usar-inicio", "#hora-inicio"),
       stop_at: readTime("#usar-parada", "#hora-parada"),
@@ -629,6 +666,18 @@ function setBackgroundInert(inert) {
 }
 
 /** Abre o painel; pelo botão Agendador, já vai direto para os horários. */
+/** Diz se a conversão para MP4 vai funcionar neste computador. */
+async function showFfmpegHint() {
+  const hint = $("#ffmpeg-dica");
+  try {
+    hint.textContent = (await invoke("ffmpeg_available"))
+      ? "FFmpeg encontrado: os vídeos terminam em .mp4."
+      : "FFmpeg não encontrado: os vídeos ficam em .ts (abrem no VLC e no player do Windows).";
+  } catch {
+    hint.textContent = "Usa o FFmpeg, se ele estiver instalado.";
+  }
+}
+
 async function openSettings(opener, section = null) {
   settingsOpener = opener;
   try {
@@ -638,6 +687,7 @@ async function openSettings(opener, section = null) {
     return;
   }
   fillSettingsForm(currentSettings);
+  showFfmpegHint();
   showFieldError($("#erro-ajustes"), "");
   setBackgroundInert(true);
   $("#veu").hidden = false;

@@ -24,6 +24,10 @@ efficient download manager built with modern technology.
   notices copied file addresses.
 - Asks where to save: each new download opens a small window with the name, size, type and folder,
   with "Start download" and "Download later" buttons (can be turned off in Settings).
+- Downloads streaming videos (HLS, `.m3u8`) and records live streams: the extension lists the
+  videos on the page with "Download" and "Record" buttons, and a recording shows its time and size
+  until you click "Stop recording". Picks the quality and converts to MP4 when
+  [FFmpeg](https://ffmpeg.org/) is installed. Protected videos (DRM, encrypted) are not downloaded.
 - Scheduler, speed limit and notifications when done; stays in the system tray out of your way.
 
 ## Screenshots

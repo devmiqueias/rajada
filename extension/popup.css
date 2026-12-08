@@ -76,6 +76,22 @@ body {
 .ultimo { margin: 12px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--chao); font-size: 13px; overflow-wrap: anywhere; }
 .ultimo.is-erro { background: var(--falhou-fundo); color: var(--falhou); }
 
+.videos { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--linha); }
+.videos h2 { margin: 0 0 8px; font-size: 13px; font-weight: 700; }
+.videos ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.video { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: var(--chao); }
+.video-nome { min-width: 0; font-size: 13px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.video-tipo { display: block; color: var(--tinta-2); font-size: 12px; font-weight: 400; }
+.video-tipo.is-aovivo { color: var(--tinta); font-weight: 700; }
+.video button {
+  padding: 5px 10px; border: 0; border-radius: 6px; cursor: pointer;
+  background: var(--amarelo); color: var(--preto); font: 600 12.5px/1.2 var(--fonte);
+}
+.video button:hover { background: #F2C800; }
+.video button:focus-visible { outline: 2px solid var(--preto); outline-offset: 2px; }
+.video button:disabled { background: var(--linha); color: var(--tinta-2); cursor: default; }
+.videos-nota { margin: 8px 0 0; color: var(--tinta-2); font-size: 12px; }
+
 .dica { margin: 12px 0 0; color: var(--tinta-2); font-size: 12px; }
 
 @media (forced-colors: active) {

@@ -18,7 +18,11 @@ use crate::commands::AppState;
 pub const COPIED_EVENT: &str = "rajada://copiado";
 /// No Windows a checagem é só um contador; no Linux cada leitura conversa com o
 /// dono da área de transferência, então olha com menos frequência.
-const CHECK_EVERY: Duration = if cfg!(windows) { Duration::from_millis(800) } else { Duration::from_millis(1500) };
+const CHECK_EVERY: Duration = if cfg!(windows) {
+    Duration::from_millis(800)
+} else {
+    Duration::from_millis(1500)
+};
 /// Desligado nas configurações: só confere de vez em quando se voltou a valer.
 const CHECK_WHEN_OFF: Duration = Duration::from_secs(5);
 const MAX_URL_BYTES: usize = 2048;
@@ -43,7 +47,10 @@ pub fn download_address(text: &str) -> Option<Copied> {
     }
     let path = url.split(['?', '#']).next().unwrap_or(url);
     let raw = path.rsplit('/').find(|s| !s.is_empty()).unwrap_or(url);
-    Some(Copied { url: url.to_string(), nome: decode_percent(raw) })
+    Some(Copied {
+        url: url.to_string(),
+        nome: decode_percent(raw),
+    })
 }
 
 /// `Aula%20de%20viol%C3%A3o.mp4` → `Aula de violão.mp4` (só para mostrar o nome).
@@ -52,7 +59,10 @@ pub(crate) fn decode_percent(text: &str) -> String {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        let hex = bytes.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
+        let hex = bytes
+            .get(i + 1..i + 3)
+            .and_then(|h| std::str::from_utf8(h).ok())
+            .and_then(|h| u8::from_str_radix(h, 16).ok());
         match (bytes[i], hex) {
             (b'%', Some(byte)) => {
                 out.push(byte);
@@ -79,7 +89,9 @@ fn watch(app: &AppHandle) {
     let mut clipboard = Clipboard::new();
     let mut last_offered = String::new();
     loop {
-        let enabled = app.try_state::<AppState>().is_some_and(|s| s.settings().watch_clipboard);
+        let enabled = app
+            .try_state::<AppState>()
+            .is_some_and(|s| s.settings().watch_clipboard);
         std::thread::sleep(if enabled { CHECK_EVERY } else { CHECK_WHEN_OFF });
         if !enabled {
             // Desligado: não lê nada; ao religar, o que estiver copiado vira a nova base.
@@ -104,10 +116,17 @@ fn offer(app: &AppHandle, copied: Copied) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
-    if state.manager.list().iter().any(|d| d.url.trim_end_matches('/') == copied.url.trim_end_matches('/')) {
+    if state
+        .manager
+        .list()
+        .iter()
+        .any(|d| d.url.trim_end_matches('/') == copied.url.trim_end_matches('/'))
+    {
         return; // já está na lista
     }
-    let hidden = app.get_webview_window("main").is_none_or(|w| !w.is_visible().unwrap_or(false));
+    let hidden = app
+        .get_webview_window("main")
+        .is_none_or(|w| !w.is_visible().unwrap_or(false));
     if hidden {
         let _ = app
             .notification()
@@ -162,7 +181,8 @@ impl Clipboard {
     #[cfg(windows)]
     fn new_text(&mut self) -> Option<String> {
         // SAFETY: função do Windows sem parâmetros e sem efeitos colaterais.
-        let sequence = unsafe { windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber() };
+        let sequence =
+            unsafe { windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber() };
         match self.last_sequence {
             None => {
                 self.last_sequence = Some(sequence); // primeira olhada: só a base
@@ -196,10 +216,18 @@ mod tests {
 
     #[test]
     fn offers_only_single_web_addresses_of_known_file_types() {
-        let got = download_address("  https://site.com/arquivos/Filme%20Bom.mp4?token=1#x \n").unwrap();
-        assert_eq!(got.url, "https://site.com/arquivos/Filme%20Bom.mp4?token=1#x");
+        let got =
+            download_address("  https://site.com/arquivos/Filme%20Bom.mp4?token=1#x \n").unwrap();
+        assert_eq!(
+            got.url,
+            "https://site.com/arquivos/Filme%20Bom.mp4?token=1#x"
+        );
         assert_eq!(got.nome, "Filme Bom.mp4");
-        assert_eq!(decode_percent("viol%C3%A3o%2"), "violão%2", "sequência incompleta fica como está");
+        assert_eq!(
+            decode_percent("viol%C3%A3o%2"),
+            "violão%2",
+            "sequência incompleta fica como está"
+        );
         assert!(download_address("http://x.com/setup.EXE").is_some());
 
         for text in [

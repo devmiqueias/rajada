@@ -25,6 +25,11 @@ un gestor de descargas actual y eficiente, hecho con tecnología moderna.
 - Pregunta dónde guardar: cada descarga nueva abre una ventanita con el nombre, el tamaño, el tipo y
   la carpeta, con los botones "Empezar a descargar" y "Descargar después" (se puede desactivar en la
   Configuración).
+- Descarga videos de streaming (HLS, `.m3u8`) y graba transmisiones en vivo: la extensión muestra
+  los videos de la página con los botones "Descargar" y "Grabar", y la grabación muestra el tiempo y
+  el tamaño hasta que haces clic en "Detener grabación". Elige la calidad y convierte a MP4 cuando
+  [FFmpeg](https://ffmpeg.org/) está instalado. Los videos protegidos (DRM, cifrados) no se
+  descargan.
 - Programador, límite de velocidad y avisos al terminar; se queda en la bandeja sin molestar.
 
 ## Capturas

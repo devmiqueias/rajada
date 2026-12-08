@@ -11,8 +11,8 @@ const MAX_NAME_BYTES: usize = 150;
 const MAX_EXT_BYTES: usize = 16;
 const MAX_CANDIDATES: usize = 10_000;
 const RESERVED_NAMES: [&str; 22] = [
-    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-    "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
 ];
 
 /// Onde o download vai parar. `part` está travado com exclusividade enquanto existir.
@@ -34,15 +34,30 @@ pub fn sanitize_file_name(raw: &str) -> String {
     let cleaned: String = base
         .chars()
         .filter(|&c| !is_invisible_format(c))
-        .map(|c| if c.is_control() || "<>:\"|?*".contains(c) { '_' } else { c })
+        .map(|c| {
+            if c.is_control() || "<>:\"|?*".contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect();
     let shortened = shorten_keeping_extension(cleaned.trim(), MAX_NAME_BYTES);
     let name = shortened.trim().trim_end_matches('.').trim();
     if name.is_empty() {
         return "download".to_string();
     }
-    let stem = name.split('.').next().unwrap_or_default().trim().to_ascii_uppercase();
-    if RESERVED_NAMES.contains(&stem.as_str()) { format!("_{name}") } else { name.to_string() }
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_uppercase();
+    if RESERVED_NAMES.contains(&stem.as_str()) {
+        format!("_{name}")
+    } else {
+        name.to_string()
+    }
 }
 
 /// Caracteres invisíveis de direção/formatação (ex.: U+202E inverte o texto e
@@ -73,13 +88,20 @@ fn shorten_keeping_extension(name: &str, max: usize) -> String {
 /// que só serve para impedir dois downloads no mesmo `.part`.
 fn lock_unsupported(e: &io::Error) -> bool {
     const ENOLCK: i32 = 37;
-    e.kind() == ErrorKind::Unsupported || (cfg!(target_os = "linux") && e.raw_os_error() == Some(ENOLCK))
+    e.kind() == ErrorKind::Unsupported
+        || (cfg!(target_os = "linux") && e.raw_os_error() == Some(ENOLCK))
 }
 
 /// `a.zip`, `a (1).zip`, `a (2).zip`…
 fn candidates(path: &Path) -> impl Iterator<Item = PathBuf> + '_ {
-    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let ext = path
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
     std::iter::once(path.to_path_buf())
         .chain((1..).map(move |n| path.with_file_name(format!("{stem} ({n}){ext}"))))
         .take(MAX_CANDIDATES)
@@ -93,15 +115,34 @@ pub fn reserve(dir: &Path, name: &str) -> io::Result<Target> {
             continue;
         }
         let part_path = with_suffix(&final_path, ".part");
-        let part = OpenOptions::new().create(true).write(true).truncate(false).open(&part_path)?;
+        let part = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .open(&part_path)?;
         match part.try_lock() {
-            Ok(()) => return Ok(Target { final_path, part_path, part }),
+            Ok(()) => {
+                return Ok(Target {
+                    final_path,
+                    part_path,
+                    part,
+                })
+            }
             Err(TryLockError::WouldBlock) => continue,
-            Err(TryLockError::Error(e)) if lock_unsupported(&e) => return Ok(Target { final_path, part_path, part }),
+            Err(TryLockError::Error(e)) if lock_unsupported(&e) => {
+                return Ok(Target {
+                    final_path,
+                    part_path,
+                    part,
+                })
+            }
             Err(TryLockError::Error(e)) => return Err(e),
         }
     }
-    Err(io::Error::new(ErrorKind::AlreadyExists, "nenhum nome de arquivo livre"))
+    Err(io::Error::new(
+        ErrorKind::AlreadyExists,
+        "nenhum nome de arquivo livre",
+    ))
 }
 
 /// Move o `.part` para o nome final sem sobrescrever nada. Se alguém criou o nome
@@ -122,7 +163,10 @@ pub fn finish(part_path: &Path, final_path: &Path) -> io::Result<PathBuf> {
             }
         }
     }
-    Err(io::Error::new(ErrorKind::AlreadyExists, "nenhum nome de arquivo livre"))
+    Err(io::Error::new(
+        ErrorKind::AlreadyExists,
+        "nenhum nome de arquivo livre",
+    ))
 }
 
 /// Marca o arquivo como vindo da internet (Mark-of-the-Web), para o Windows
@@ -140,7 +184,10 @@ pub fn mark_from_internet(path: &Path, url: &str) -> io::Result<()> {
             .unwrap_or_default();
         let mut stream = path.as_os_str().to_owned();
         stream.push(":Zone.Identifier");
-        std::fs::write(stream, format!("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl={host_url}\r\n"))
+        std::fs::write(
+            stream,
+            format!("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl={host_url}\r\n"),
+        )
     }
     #[cfg(not(windows))]
     {
@@ -190,7 +237,11 @@ mod tests {
         let second = reserve(dir.path(), "a.zip").unwrap();
 
         assert_eq!(first.final_path, dir.path().join("a (1).zip"));
-        assert_eq!(second.final_path, dir.path().join("a (2).zip"), "a (1).zip.part está travado");
+        assert_eq!(
+            second.final_path,
+            dir.path().join("a (2).zip"),
+            "a (1).zip.part está travado"
+        );
     }
 
     #[test]

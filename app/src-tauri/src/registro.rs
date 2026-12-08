@@ -86,21 +86,32 @@ pub fn register(exe: &Path, data_dir: &Path) -> io::Result<()> {
 /// Linux: um arquivo na pasta de cada navegador que já existe no perfil.
 #[cfg(target_os = "linux")]
 pub fn register(exe: &Path, _data_dir: &Path) -> io::Result<()> {
-    const CHROMIUM_DIRS: [&str; 5] =
-        ["google-chrome", "chromium", "microsoft-edge", "BraveSoftware/Brave-Browser", "vivaldi"];
+    const CHROMIUM_DIRS: [&str; 5] = [
+        "google-chrome",
+        "chromium",
+        "microsoft-edge",
+        "BraveSoftware/Brave-Browser",
+        "vivaldi",
+    ];
     let file = format!("{HOST_NAME}.json");
     if let Some(config) = dirs::config_dir() {
         for browser in CHROMIUM_DIRS {
             let base = config.join(browser);
             if base.is_dir() {
-                write_if_changed(&base.join("NativeMessagingHosts").join(&file), &chromium_manifest(exe))?;
+                write_if_changed(
+                    &base.join("NativeMessagingHosts").join(&file),
+                    &chromium_manifest(exe),
+                )?;
             }
         }
     }
     if let Some(home) = dirs::home_dir() {
         let mozilla = home.join(".mozilla");
         if mozilla.is_dir() {
-            write_if_changed(&mozilla.join("native-messaging-hosts").join(&file), &firefox_manifest(exe))?;
+            write_if_changed(
+                &mozilla.join("native-messaging-hosts").join(&file),
+                &firefox_manifest(exe),
+            )?;
         }
     }
     Ok(())
@@ -121,8 +132,14 @@ mod tests {
         let chrome = chromium_manifest(exe);
         assert_eq!(chrome["name"], HOST_NAME);
         assert_eq!(chrome["path"], r"C:\Programas\Rajada\Rajada.exe");
-        assert_eq!(chrome["allowed_origins"], json!([format!("chrome-extension://{CHROMIUM_EXTENSION_ID}/")]));
-        assert_eq!(firefox_manifest(exe)["allowed_extensions"], json!([FIREFOX_EXTENSION_ID]));
+        assert_eq!(
+            chrome["allowed_origins"],
+            json!([format!("chrome-extension://{CHROMIUM_EXTENSION_ID}/")])
+        );
+        assert_eq!(
+            firefox_manifest(exe)["allowed_extensions"],
+            json!([FIREFOX_EXTENSION_ID])
+        );
     }
 
     #[test]
@@ -132,7 +149,10 @@ mod tests {
         write_if_changed(&path, &json!({"a": 1})).unwrap();
         let first = std::fs::metadata(&path).unwrap().modified().unwrap();
         write_if_changed(&path, &json!({"a": 2})).unwrap();
-        assert_ne!(std::fs::read(&path).unwrap(), serde_json::to_vec_pretty(&json!({"a": 1})).unwrap());
+        assert_ne!(
+            std::fs::read(&path).unwrap(),
+            serde_json::to_vec_pretty(&json!({"a": 1})).unwrap()
+        );
         write_if_changed(&path, &json!({"a": 2})).unwrap();
         assert!(std::fs::metadata(&path).unwrap().modified().unwrap() >= first);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\n  \"a\": 2\n}");

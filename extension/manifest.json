@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Rajada",
   "description": "Passa os downloads do navegador para o Rajada: mais rápido, com retomada e pastas organizadas.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0GUoMmxSJVTHxF+5HGj4ujxcIVx/hlwOPTaK5foKobS4kZNCKDJ7j1jbmx3m9oYtfa2M0706LcpwL5hB94rWgjMF/1RzDNWYBU/FNcYKDUsk0FXR30JsHevCeo3w9VcEExpfnrzkJOpp9Jc3/JSSITrh3rjV14sZ7LScJzPQBzWl5et44Dh8Sq8C4XWhye3TFy4w8ulP+Rr6Z1nqcsHJK8/QQC4aMFsFUfrXzDORhHMM+Dncpl5a0xwKa4i4p9uJmmSGpedJIwYGQakFUFe+4nrMgZro188K/JrxqVTrm/ccqn5eyppXD01FdMrjxnIfQ9C917qp3aAQWJnfGI8d9QIDAQAB",
   "permissions": [
     "downloads",

@@ -1,13 +1,13 @@
 [package]
 name = "rajada-core"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.89"
 license = "Apache-2.0"
 description = "Motor de download segmentado do Rajada"
 
 [dependencies]
-tokio = { version = "1", features = ["fs", "rt-multi-thread", "macros", "sync", "time"] }
+tokio = { version = "1", features = ["fs", "rt-multi-thread", "macros", "sync", "time", "process"] }
 tokio-util = "0.7"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "stream"] }
 futures-util = "0.3"

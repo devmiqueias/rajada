@@ -54,7 +54,11 @@ pub struct SchedulerState {
 
 impl SchedulerState {
     pub fn new(now: NaiveDateTime) -> Self {
-        Self { last_tick: now, saw_activity: false, shutdown_requested: false }
+        Self {
+            last_tick: now,
+            saw_activity: false,
+            shutdown_requested: false,
+        }
     }
 }
 
@@ -68,7 +72,10 @@ impl Schedule {
         if now <= prev {
             return false;
         }
-        let earliest = now.date().checked_sub_days(Days::new(MAX_CATCH_UP_DAYS)).unwrap_or(now.date());
+        let earliest = now
+            .date()
+            .checked_sub_days(Days::new(MAX_CATCH_UP_DAYS))
+            .unwrap_or(now.date());
         prev.date()
             .max(earliest)
             .iter_days()
@@ -96,10 +103,16 @@ pub fn tick(
 ) -> (SchedulerState, Vec<Command>) {
     let now = now.max(state.last_tick);
     let mut commands = Vec::new();
-    if schedule.start_at.is_some_and(|t| schedule.crossed(t, state.last_tick, now)) {
+    if schedule
+        .start_at
+        .is_some_and(|t| schedule.crossed(t, state.last_tick, now))
+    {
         commands.push(Command::StartQueue);
     }
-    if schedule.stop_at.is_some_and(|t| schedule.crossed(t, state.last_tick, now)) {
+    if schedule
+        .stop_at
+        .is_some_and(|t| schedule.crossed(t, state.last_tick, now))
+    {
         commands.push(Command::StopQueue);
     }
     let saw_activity = state.saw_activity || queue.busy;
@@ -112,7 +125,11 @@ pub fn tick(
     if shutdown {
         commands.push(Command::ShutdownComputer);
     }
-    let next = SchedulerState { last_tick: now, saw_activity, shutdown_requested: already_requested || shutdown };
+    let next = SchedulerState {
+        last_tick: now,
+        saw_activity,
+        shutdown_requested: already_requested || shutdown,
+    };
     (next, commands)
 }
 
@@ -132,7 +149,10 @@ pub fn spawn_scheduler(
                 _ = tokio::time::sleep(TICK_INTERVAL) => {}
             }
             let current = schedule.read().unwrap_or_else(|p| p.into_inner()).clone();
-            let activity = QueueActivity { busy: manager.is_busy(), pending: manager.has_pending() };
+            let activity = QueueActivity {
+                busy: manager.is_busy(),
+                pending: manager.has_pending(),
+            };
             let (next, commands) = tick(&current, state, Local::now().naive_local(), activity);
             state = next;
             for command in commands {
@@ -156,15 +176,22 @@ pub fn shutdown_computer() -> std::io::Result<()> {
     {
         // Caminho completo: não depende do PATH (que poderia apontar outro "shutdown").
         let system_root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
-        let exe = std::path::Path::new(&system_root).join("System32").join("shutdown.exe");
+        let exe = std::path::Path::new(&system_root)
+            .join("System32")
+            .join("shutdown.exe");
         let status = std::process::Command::new(exe)
             .args(["/s", "/t", &SHUTDOWN_GRACE_SECS.to_string()])
-            .args(["/c", "Rajada: downloads concluídos. Para cancelar, rode: shutdown /a"])
+            .args([
+                "/c",
+                "Rajada: downloads concluídos. Para cancelar, rode: shutdown /a",
+            ])
             .status()?;
         if status.success() {
             Ok(())
         } else {
-            Err(std::io::Error::other(format!("o comando shutdown terminou com {status}")))
+            Err(std::io::Error::other(format!(
+                "o comando shutdown terminou com {status}"
+            )))
         }
     }
     #[cfg(target_os = "linux")]
@@ -175,19 +202,33 @@ pub fn shutdown_computer() -> std::io::Result<()> {
             .into_iter()
             .map(std::path::Path::new)
             .find(|p| p.exists())
-            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "comando shutdown não encontrado"))?;
+            .ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "comando shutdown não encontrado",
+                )
+            })?;
         let status = std::process::Command::new(exe)
-            .args(["-h", "+1", "Rajada: downloads concluídos. Para cancelar, rode: shutdown -c"])
+            .args([
+                "-h",
+                "+1",
+                "Rajada: downloads concluídos. Para cancelar, rode: shutdown -c",
+            ])
             .status()?;
         if status.success() {
             Ok(())
         } else {
-            Err(std::io::Error::other(format!("o comando shutdown terminou com {status}")))
+            Err(std::io::Error::other(format!(
+                "o comando shutdown terminou com {status}"
+            )))
         }
     }
     #[cfg(not(any(windows, target_os = "linux")))]
     {
-        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "desligar só é suportado no Windows e no Linux"))
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "desligar só é suportado no Windows e no Linux",
+        ))
     }
 }
 
@@ -199,24 +240,42 @@ mod tests {
 
     fn at(day: u32, h: u32, m: u32) -> NaiveDateTime {
         // 2026-12-07 é uma segunda-feira.
-        NaiveDate::from_ymd_opt(2026, 12, day).unwrap().and_hms_opt(h, m, 0).unwrap()
+        NaiveDate::from_ymd_opt(2026, 12, day)
+            .unwrap()
+            .and_hms_opt(h, m, 0)
+            .unwrap()
     }
 
     fn time(h: u32, m: u32) -> NaiveTime {
         NaiveTime::from_hms_opt(h, m, 0).unwrap()
     }
 
-    const IDLE: QueueActivity = QueueActivity { busy: false, pending: false };
-    const BUSY: QueueActivity = QueueActivity { busy: true, pending: true };
-    const ONLY_PAUSED: QueueActivity = QueueActivity { busy: false, pending: true };
+    const IDLE: QueueActivity = QueueActivity {
+        busy: false,
+        pending: false,
+    };
+    const BUSY: QueueActivity = QueueActivity {
+        busy: true,
+        pending: true,
+    };
+    const ONLY_PAUSED: QueueActivity = QueueActivity {
+        busy: false,
+        pending: true,
+    };
 
     fn shutdown_schedule() -> Schedule {
-        Schedule { shutdown_when_done: true, ..Default::default() }
+        Schedule {
+            shutdown_when_done: true,
+            ..Default::default()
+        }
     }
 
     #[test]
     fn starts_once_when_the_hour_passes() {
-        let schedule = Schedule { start_at: Some(time(2, 0)), ..Default::default() };
+        let schedule = Schedule {
+            start_at: Some(time(2, 0)),
+            ..Default::default()
+        };
         let state = SchedulerState::new(at(7, 1, 59));
 
         let (state, first) = tick(&schedule, state, at(7, 2, 0), IDLE);
@@ -228,24 +287,54 @@ mod tests {
 
     #[test]
     fn catches_up_across_midnight_after_sleep() {
-        let schedule = Schedule { stop_at: Some(time(6, 0)), ..Default::default() };
-        let (_, commands) = tick(&schedule, SchedulerState::new(at(7, 23, 0)), at(8, 7, 0), BUSY);
+        let schedule = Schedule {
+            stop_at: Some(time(6, 0)),
+            ..Default::default()
+        };
+        let (_, commands) = tick(
+            &schedule,
+            SchedulerState::new(at(7, 23, 0)),
+            at(8, 7, 0),
+            BUSY,
+        );
         assert_eq!(commands, vec![Command::StopQueue]);
     }
 
     #[test]
     fn respects_weekday_filter() {
-        let schedule = Schedule { start_at: Some(time(2, 0)), weekdays: vec![Weekday::Sat], ..Default::default() };
-        let (_, monday) = tick(&schedule, SchedulerState::new(at(7, 1, 0)), at(7, 3, 0), IDLE);
-        let (_, saturday) = tick(&schedule, SchedulerState::new(at(12, 1, 0)), at(12, 3, 0), IDLE);
+        let schedule = Schedule {
+            start_at: Some(time(2, 0)),
+            weekdays: vec![Weekday::Sat],
+            ..Default::default()
+        };
+        let (_, monday) = tick(
+            &schedule,
+            SchedulerState::new(at(7, 1, 0)),
+            at(7, 3, 0),
+            IDLE,
+        );
+        let (_, saturday) = tick(
+            &schedule,
+            SchedulerState::new(at(12, 1, 0)),
+            at(12, 3, 0),
+            IDLE,
+        );
         assert!(monday.is_empty());
         assert_eq!(saturday, vec![Command::StartQueue]);
     }
 
     #[test]
     fn clock_going_backwards_does_not_repeat_commands() {
-        let schedule = Schedule { start_at: Some(time(1, 30)), ..Default::default() };
-        let (state, first) = tick(&schedule, SchedulerState::new(at(7, 1, 0)), at(7, 1, 45), IDLE);
+        let schedule = Schedule {
+            start_at: Some(time(1, 30)),
+            ..Default::default()
+        };
+        let (state, first) = tick(
+            &schedule,
+            SchedulerState::new(at(7, 1, 0)),
+            at(7, 1, 45),
+            IDLE,
+        );
         // Fim do horário de verão: o relógio volta para 01:10 e passa por 01:30 de novo.
         let (state, back) = tick(&schedule, state, at(7, 1, 10), BUSY);
         let (_, again) = tick(&schedule, state, at(7, 1, 35), BUSY);
@@ -263,7 +352,10 @@ mod tests {
         let (state, drained) = tick(&schedule, state, at(7, 10, 3), IDLE);
         let (_, after) = tick(&schedule, state, at(7, 10, 4), IDLE);
 
-        assert!(never_busy.is_empty(), "fila que nunca trabalhou não desliga o PC");
+        assert!(
+            never_busy.is_empty(),
+            "fila que nunca trabalhou não desliga o PC"
+        );
         assert!(busy.is_empty());
         assert_eq!(drained, vec![Command::ShutdownComputer]);
         assert!(after.is_empty(), "pede para desligar uma vez só");
@@ -272,15 +364,28 @@ mod tests {
     #[test]
     fn never_shuts_down_with_paused_downloads_left() {
         let schedule = shutdown_schedule();
-        let (state, _) = tick(&schedule, SchedulerState::new(at(7, 10, 0)), at(7, 10, 1), BUSY);
+        let (state, _) = tick(
+            &schedule,
+            SchedulerState::new(at(7, 10, 0)),
+            at(7, 10, 1),
+            BUSY,
+        );
         let (_, commands) = tick(&schedule, state, at(7, 10, 2), ONLY_PAUSED);
         assert!(commands.is_empty());
     }
 
     #[test]
     fn stop_hour_does_not_trigger_shutdown_in_the_same_tick() {
-        let schedule = Schedule { stop_at: Some(time(6, 0)), ..shutdown_schedule() };
-        let (state, _) = tick(&schedule, SchedulerState::new(at(7, 5, 0)), at(7, 5, 59), BUSY);
+        let schedule = Schedule {
+            stop_at: Some(time(6, 0)),
+            ..shutdown_schedule()
+        };
+        let (state, _) = tick(
+            &schedule,
+            SchedulerState::new(at(7, 5, 0)),
+            at(7, 5, 59),
+            BUSY,
+        );
         let (_, commands) = tick(&schedule, state, at(7, 6, 0), IDLE);
         assert_eq!(commands, vec![Command::StopQueue]);
     }
@@ -288,7 +393,12 @@ mod tests {
     #[test]
     fn shutdown_can_fire_again_after_new_work() {
         let schedule = shutdown_schedule();
-        let (state, _) = tick(&schedule, SchedulerState::new(at(7, 10, 0)), at(7, 10, 1), BUSY);
+        let (state, _) = tick(
+            &schedule,
+            SchedulerState::new(at(7, 10, 0)),
+            at(7, 10, 1),
+            BUSY,
+        );
         let (state, first) = tick(&schedule, state, at(7, 10, 2), IDLE);
         // Usuário cancelou com `shutdown /a` e colocou mais downloads.
         let (state, _) = tick(&schedule, state, at(7, 10, 3), BUSY);
@@ -300,7 +410,12 @@ mod tests {
     #[test]
     fn disabled_shutdown_never_fires() {
         let schedule = Schedule::default();
-        let (state, _) = tick(&schedule, SchedulerState::new(at(7, 10, 0)), at(7, 10, 1), BUSY);
+        let (state, _) = tick(
+            &schedule,
+            SchedulerState::new(at(7, 10, 0)),
+            at(7, 10, 1),
+            BUSY,
+        );
         let (_, commands) = tick(&schedule, state, at(7, 10, 2), IDLE);
         assert!(commands.is_empty());
     }

@@ -32,6 +32,9 @@ pub struct SavedItem {
     /// A pasta foi escolhida pela pessoa (não segue mudanças da pasta padrão).
     #[serde(default)]
     pub chosen_dir: bool,
+    /// Vídeo HLS (`.m3u8`).
+    #[serde(default)]
+    pub stream: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -45,7 +48,10 @@ pub fn save_queue(path: &Path, items: &[SavedItem]) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let doc = SavedQueue { version: FORMAT_VERSION, items: items.to_vec() };
+    let doc = SavedQueue {
+        version: FORMAT_VERSION,
+        items: items.to_vec(),
+    };
     rajada_core::write_atomic(path, &serde_json::to_vec(&doc)?)
 }
 
@@ -56,9 +62,13 @@ pub fn load_queue(path: &Path) -> io::Result<Vec<SavedItem>> {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e),
     };
-    let doc: SavedQueue = serde_json::from_slice(&bytes).map_err(|e| io::Error::new(ErrorKind::InvalidData, e))?;
+    let doc: SavedQueue =
+        serde_json::from_slice(&bytes).map_err(|e| io::Error::new(ErrorKind::InvalidData, e))?;
     if doc.version != FORMAT_VERSION {
-        return Err(io::Error::new(ErrorKind::InvalidData, format!("versão {} da fila não suportada", doc.version)));
+        return Err(io::Error::new(
+            ErrorKind::InvalidData,
+            format!("versão {} da fila não suportada", doc.version),
+        ));
     }
     Ok(doc.items)
 }
@@ -81,6 +91,7 @@ mod tests {
             needs_browser_session: false,
             last_try: None,
             chosen_dir: false,
+            stream: false,
         }
     }
 
@@ -98,7 +109,9 @@ mod tests {
     #[test]
     fn missing_file_is_empty_queue() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(load_queue(&dir.path().join("nada.json")).unwrap().is_empty());
+        assert!(load_queue(&dir.path().join("nada.json"))
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
@@ -109,7 +122,13 @@ mod tests {
         let future = dir.path().join("b.json");
         std::fs::write(&future, br#"{"version":99,"items":[]}"#).unwrap();
 
-        assert_eq!(load_queue(&corrupt).unwrap_err().kind(), ErrorKind::InvalidData);
-        assert_eq!(load_queue(&future).unwrap_err().kind(), ErrorKind::InvalidData);
+        assert_eq!(
+            load_queue(&corrupt).unwrap_err().kind(),
+            ErrorKind::InvalidData
+        );
+        assert_eq!(
+            load_queue(&future).unwrap_err().kind(),
+            ErrorKind::InvalidData
+        );
     }
 }

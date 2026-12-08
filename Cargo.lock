@@ -2986,7 +2986,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "rajada-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arboard",
  "dirs",
@@ -3008,7 +3008,7 @@ dependencies = [
 
 [[package]]
 name = "rajada-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "bytes",
@@ -3025,7 +3025,7 @@ dependencies = [
 
 [[package]]
 name = "rajada-queue"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -4390,6 +4390,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "windows-sys 0.61.2",

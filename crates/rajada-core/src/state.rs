@@ -58,7 +58,11 @@ mod tests {
             size: 10,
             etag: Some("\"e\"".into()),
             last_modified: None,
-            segments: vec![Segment { start: 0, end: 10, done: 4 }],
+            segments: vec![Segment {
+                start: 0,
+                end: 10,
+                done: 4,
+            }],
         }
     }
 
@@ -82,15 +86,38 @@ mod tests {
     #[test]
     fn usable_only_when_remote_and_disk_match() {
         let saved = sample();
-        let current = SavedState { segments: vec![], ..sample() };
+        let current = SavedState {
+            segments: vec![],
+            ..sample()
+        };
         assert!(saved.usable(&current, 10));
         assert!(!saved.usable(&current, 4), ".part truncado");
-        let changed = SavedState { etag: Some("\"outro\"".into()), ..current.clone() };
+        let changed = SavedState {
+            etag: Some("\"outro\"".into()),
+            ..current.clone()
+        };
         assert!(!saved.usable(&changed, 10), "ETag mudou");
-        let no_validator = SavedState { etag: None, last_modified: None, ..current.clone() };
-        let saved_no_validator = SavedState { etag: None, ..sample() };
-        assert!(!saved_no_validator.usable(&no_validator, 10), "sem validador não dá para provar que é o mesmo arquivo");
-        let broken = SavedState { segments: vec![Segment { start: 0, end: 5, done: 5 }], ..sample() };
+        let no_validator = SavedState {
+            etag: None,
+            last_modified: None,
+            ..current.clone()
+        };
+        let saved_no_validator = SavedState {
+            etag: None,
+            ..sample()
+        };
+        assert!(
+            !saved_no_validator.usable(&no_validator, 10),
+            "sem validador não dá para provar que é o mesmo arquivo"
+        );
+        let broken = SavedState {
+            segments: vec![Segment {
+                start: 0,
+                end: 5,
+                done: 5,
+            }],
+            ..sample()
+        };
         assert!(!broken.usable(&current, 10), "tabela não cobre o arquivo");
     }
 }

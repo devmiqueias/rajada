@@ -37,7 +37,11 @@ pub fn plan(size: u64, parts: usize, min_segment: u64) -> Vec<Segment> {
     (0..parts)
         .map(|i| {
             let len = base + u64::from(i < extra);
-            let seg = Segment { start, end: start + len, done: 0 };
+            let seg = Segment {
+                start,
+                end: start + len,
+                done: 0,
+            };
             start += len;
             seg
         })
@@ -55,7 +59,11 @@ pub fn split_largest(segments: &[Segment], min_segment: u64) -> Option<(Vec<Segm
     let mid = seg.cursor() + seg.remaining() / 2;
     let mut next = segments.to_vec();
     next[idx].end = mid;
-    next.push(Segment { start: mid, end: seg.end, done: 0 });
+    next.push(Segment {
+        start: mid,
+        end: seg.end,
+        done: 0,
+    });
     Some((next, segments.len()))
 }
 
@@ -81,23 +89,75 @@ mod tests {
     #[test]
     fn tile_accepts_valid_tables_in_any_order() {
         let segs = vec![
-            Segment { start: 500, end: 1000, done: 10 },
-            Segment { start: 0, end: 500, done: 500 },
+            Segment {
+                start: 500,
+                end: 1000,
+                done: 10,
+            },
+            Segment {
+                start: 0,
+                end: 500,
+                done: 500,
+            },
         ];
         assert!(segments_tile(&segs, 1000));
     }
 
     #[test]
     fn tile_rejects_gaps_overlaps_overshoot_and_wrong_size() {
-        let gap = [Segment { start: 0, end: 400, done: 0 }, Segment { start: 500, end: 1000, done: 0 }];
-        let overlap = [Segment { start: 0, end: 600, done: 0 }, Segment { start: 500, end: 1000, done: 0 }];
-        let overshoot = [Segment { start: 0, end: 1000, done: 1001 }];
-        let empty_seg = [Segment { start: 0, end: 0, done: 0 }, Segment { start: 0, end: 1000, done: 0 }];
+        let gap = [
+            Segment {
+                start: 0,
+                end: 400,
+                done: 0,
+            },
+            Segment {
+                start: 500,
+                end: 1000,
+                done: 0,
+            },
+        ];
+        let overlap = [
+            Segment {
+                start: 0,
+                end: 600,
+                done: 0,
+            },
+            Segment {
+                start: 500,
+                end: 1000,
+                done: 0,
+            },
+        ];
+        let overshoot = [Segment {
+            start: 0,
+            end: 1000,
+            done: 1001,
+        }];
+        let empty_seg = [
+            Segment {
+                start: 0,
+                end: 0,
+                done: 0,
+            },
+            Segment {
+                start: 0,
+                end: 1000,
+                done: 0,
+            },
+        ];
         assert!(!segments_tile(&gap, 1000));
         assert!(!segments_tile(&overlap, 1000));
         assert!(!segments_tile(&overshoot, 1000));
         assert!(!segments_tile(&empty_seg, 1000));
-        assert!(!segments_tile(&[Segment { start: 0, end: 900, done: 0 }], 1000));
+        assert!(!segments_tile(
+            &[Segment {
+                start: 0,
+                end: 900,
+                done: 0
+            }],
+            1000
+        ));
         assert!(!segments_tile(&[], 0));
     }
 
@@ -119,19 +179,45 @@ mod tests {
     #[test]
     fn split_largest_halves_remaining_bytes_of_biggest_segment() {
         let segs = vec![
-            Segment { start: 0, end: 1000, done: 1000 },
-            Segment { start: 1000, end: 9000, done: 2000 },
+            Segment {
+                start: 0,
+                end: 1000,
+                done: 1000,
+            },
+            Segment {
+                start: 1000,
+                end: 9000,
+                done: 2000,
+            },
         ];
         let (next, idx) = split_largest(&segs, 100).unwrap();
         assert_eq!(idx, 2);
-        assert_eq!(next[1], Segment { start: 1000, end: 6000, done: 2000 });
-        assert_eq!(next[2], Segment { start: 6000, end: 9000, done: 0 });
+        assert_eq!(
+            next[1],
+            Segment {
+                start: 1000,
+                end: 6000,
+                done: 2000
+            }
+        );
+        assert_eq!(
+            next[2],
+            Segment {
+                start: 6000,
+                end: 9000,
+                done: 0
+            }
+        );
         assert_eq!(segs[1].end, 9000, "tabela original intacta");
     }
 
     #[test]
     fn split_largest_refuses_tiny_segments() {
-        let segs = vec![Segment { start: 0, end: 150, done: 0 }];
+        let segs = vec![Segment {
+            start: 0,
+            end: 150,
+            done: 0,
+        }];
         assert!(split_largest(&segs, 100).is_none());
     }
 }

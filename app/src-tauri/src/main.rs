@@ -54,11 +54,15 @@ fn main() {
         .on_window_event(|window, event| {
             // Fechar a janela esconde: os downloads continuam na bandeja.
             match event {
-                WindowEvent::CloseRequested { api, .. } if window.label() == "main" && TRAY_OK.load(Ordering::Relaxed) => {
+                WindowEvent::CloseRequested { api, .. }
+                    if window.label() == "main" && TRAY_OK.load(Ordering::Relaxed) =>
+                {
                     api.prevent_close();
                     let _ = window.hide();
                 }
-                WindowEvent::Destroyed => pergunta::on_window_destroyed(window.app_handle(), window.label()),
+                WindowEvent::Destroyed => {
+                    pergunta::on_window_destroyed(window.app_handle(), window.label())
+                }
                 _ => {}
             }
         })
@@ -66,6 +70,8 @@ fn main() {
             commands::list_downloads,
             commands::pause_download,
             commands::resume_download,
+            commands::stop_recording,
+            commands::ffmpeg_available,
             commands::remove_download,
             commands::start_all,
             commands::stop_all,
@@ -88,7 +94,9 @@ fn main() {
         .expect("não foi possível iniciar o Rajada")
         .run(|app, event| match event {
             // Sem código = a última janela sumiu (ex.: falha do WebView); o app segue na bandeja.
-            RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+            RunEvent::ExitRequested {
+                api, code: None, ..
+            } => api.prevent_exit(),
             RunEvent::Exit => {
                 if let Err(e) = watcher::save_now(app) {
                     eprintln!("Rajada: não consegui salvar a lista ao sair: {e}");
@@ -100,7 +108,10 @@ fn main() {
 
 fn setup(app: &mut App) -> Result<(), Box<dyn Error>> {
     let data_dir = app.path().app_data_dir()?;
-    let paths = AppPaths { settings: data_dir.join("config.json"), queue: data_dir.join("fila.json") };
+    let paths = AppPaths {
+        settings: data_dir.join("config.json"),
+        queue: data_dir.join("fila.json"),
+    };
     let default_download_dir = app
         .path()
         .download_dir()
@@ -115,9 +126,14 @@ fn setup(app: &mut App) -> Result<(), Box<dyn Error>> {
     let handle = app.handle().clone();
     let manager = tauri::async_runtime::block_on(async {
         let manager = Manager::new(settings.queue_config());
-        spawn_scheduler(manager.clone(), schedule.clone(), CancellationToken::new(), move |message| {
-            let _ = handle.emit(watcher::ERROR_EVENT, message);
-        });
+        spawn_scheduler(
+            manager.clone(),
+            schedule.clone(),
+            CancellationToken::new(),
+            move |message| {
+                let _ = handle.emit(watcher::ERROR_EVENT, message);
+            },
+        );
         manager
     });
     let persist_enabled = match load_queue(&paths.queue) {
@@ -148,7 +164,11 @@ fn setup(app: &mut App) -> Result<(), Box<dyn Error>> {
             // Ex.: Linux sem suporte a ícones na bandeja. O app funciona; fechar a janela encerra.
             let message = format!("Não consegui pôr o Rajada ao lado do relógio ({e}); fechar a janela vai encerrar o app.");
             if let Some(state) = app.try_state::<AppState>() {
-                state.startup_warnings.lock().unwrap_or_else(|p| p.into_inner()).push(message);
+                state
+                    .startup_warnings
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .push(message);
             }
         }
     }
@@ -187,23 +207,41 @@ fn receive_from_browser(app: &AppHandle) {
     if requests.is_empty() {
         return;
     }
-    let hidden = app.get_webview_window("main").is_none_or(|w| !w.is_visible().unwrap_or(false));
+    let hidden = app
+        .get_webview_window("main")
+        .is_none_or(|w| !w.is_visible().unwrap_or(false));
     let ask_first = state.settings().ask_where_to_save;
     for request in requests {
         let label = request.nome.clone().unwrap_or_else(|| request.url.clone());
-        let headers = browser_headers(request.cookie.as_deref(), request.origem.as_deref(), request.navegador.as_deref());
-        if ask_first {
+        let headers = browser_headers(
+            request.cookie.as_deref(),
+            request.origem.as_deref(),
+            request.navegador.as_deref(),
+        );
+        // Vídeo escolhido no menu da extensão: a pessoa já decidiu, vai direto para a lista.
+        if ask_first && !request.video {
             // A janelinha "Novo download" aparece sozinha: não precisa de aviso.
             if let Err(e) = pergunta::ask(app, &request.url, request.nome, headers) {
-                let _ = app.emit(watcher::ERROR_EVENT, format!("Não consegui receber {label}: {e}"));
+                let _ = app.emit(
+                    watcher::ERROR_EVENT,
+                    format!("Não consegui receber {label}: {e}"),
+                );
             }
             continue;
         }
-        let options = AddOptions { file_name: request.nome, headers, ..AddOptions::default() };
+        let options = AddOptions {
+            file_name: request.nome,
+            headers,
+            stream: request.video,
+            ..AddOptions::default()
+        };
         let (title, body) = match state.manager.add_with(&request.url, options) {
             Ok(_) => ("Baixando no Rajada", label),
             Err(e) => {
-                let _ = app.emit(watcher::ERROR_EVENT, format!("Não consegui receber {label}: {e}"));
+                let _ = app.emit(
+                    watcher::ERROR_EVENT,
+                    format!("Não consegui receber {label}: {e}"),
+                );
                 ("O Rajada não conseguiu receber", label)
             }
         };
@@ -256,7 +294,12 @@ fn build_tray(app: &App) -> tauri::Result<()> {
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
                 show_main_window(tray.app_handle());
             }
         });

@@ -50,6 +50,9 @@ pub struct BrowserRequest {
     /// Identificação do navegador (User-Agent).
     #[serde(default)]
     pub navegador: Option<String>,
+    /// Vídeo HLS (lista `.m3u8`) achado na página: gravado em pedaços, pode ser live.
+    #[serde(default)]
+    pub video: bool,
 }
 
 #[derive(Deserialize)]
@@ -70,18 +73,27 @@ pub struct Reply {
 
 impl Reply {
     fn ok() -> Self {
-        Self { ok: true, erro: None, versao: env!("CARGO_PKG_VERSION") }
+        Self {
+            ok: true,
+            erro: None,
+            versao: env!("CARGO_PKG_VERSION"),
+        }
     }
 
     fn failed(message: impl Into<String>) -> Self {
-        Self { ok: false, erro: Some(message.into()), versao: env!("CARGO_PKG_VERSION") }
+        Self {
+            ok: false,
+            erro: Some(message.into()),
+            versao: env!("CARGO_PKG_VERSION"),
+        }
     }
 }
 
 /// O navegador abriu o Rajada como host nativo? O Chrome/Edge passa a origem
 /// `chrome-extension://…/`; o Firefox passa o caminho do manifesto e o id da extensão.
 pub fn is_host_invocation(args: &[String]) -> bool {
-    args.get(1).is_some_and(|a| a.starts_with("chrome-extension://"))
+    args.get(1)
+        .is_some_and(|a| a.starts_with("chrome-extension://"))
         || args.iter().skip(1).any(|a| a == FIREFOX_EXTENSION_ID)
 }
 
@@ -105,7 +117,10 @@ pub fn run_host() -> i32 {
 
 /// Pasta onde o host deixa os pedidos e o app os recolhe.
 pub fn inbox_dir() -> PathBuf {
-    dirs::data_dir().unwrap_or_else(std::env::temp_dir).join(APP_IDENTIFIER).join("pedidos")
+    dirs::data_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join(APP_IDENTIFIER)
+        .join("pedidos")
 }
 
 /// Executável do app. No Linux em AppImage, o caminho estável é o do próprio `.AppImage`.
@@ -157,7 +172,11 @@ fn validate(mut request: BrowserRequest) -> Result<BrowserRequest, String> {
         .map(str::trim)
         .filter(|n| !n.is_empty() && n.len() <= MAX_NAME_BYTES)
         .map(str::to_string);
-    for field in [&mut request.cookie, &mut request.origem, &mut request.navegador] {
+    for field in [
+        &mut request.cookie,
+        &mut request.origem,
+        &mut request.navegador,
+    ] {
         if field.as_ref().is_some_and(|v| v.len() > MAX_HEADER_BYTES) {
             *field = None;
         }
@@ -169,7 +188,10 @@ fn validate(mut request: BrowserRequest) -> Result<BrowserRequest, String> {
 /// (ele só recolhe `.json`; o temporário termina em `.json.tmp`).
 fn write_request(inbox: &Path, request: &BrowserRequest) -> io::Result<PathBuf> {
     create_private_dir(inbox)?;
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or_default();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
     let path = inbox.join(format!("{nanos:024}-{}.json", std::process::id()));
     rajada_queue::write_atomic(&path, &serde_json::to_vec(request)?)?;
     Ok(path)
@@ -180,7 +202,10 @@ fn create_private_dir(dir: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)?;
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
     }
     #[cfg(not(unix))]
@@ -217,14 +242,22 @@ pub fn take_inbox(inbox: &Path) -> Vec<BrowserRequest> {
         .filter(|p| p.extension().is_some_and(|ext| ext == "json"))
         .collect();
     files.sort();
-    files.iter().take(MAX_REQUESTS_PER_PASS).filter_map(|path| claim_request(path)).collect()
+    files
+        .iter()
+        .take(MAX_REQUESTS_PER_PASS)
+        .filter_map(|path| claim_request(path))
+        .collect()
 }
 
 /// Abre (ou cutuca) o app sem prender o processo ao navegador: no Windows o Chrome
 /// encerra o "job" do host ao terminar, então o app pede para sair dele.
 fn nudge_app() -> io::Result<()> {
     let mut command = Command::new(app_executable()?);
-    command.arg(INBOX_FLAG).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    command
+        .arg(INBOX_FLAG)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -240,7 +273,11 @@ fn nudge_app() -> io::Result<()> {
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
         const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
         let base = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
-        if command.creation_flags(base | CREATE_BREAKAWAY_FROM_JOB).spawn().is_ok() {
+        if command
+            .creation_flags(base | CREATE_BREAKAWAY_FROM_JOB)
+            .spawn()
+            .is_ok()
+        {
             return Ok(());
         }
         // O job do navegador não permite sair dele: abre mesmo assim.
@@ -264,7 +301,10 @@ fn read_message(input: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
     }
     let len = u32::from_ne_bytes(len) as usize;
     if len > MAX_MESSAGE_BYTES {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "mensagem grande demais"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "mensagem grande demais",
+        ));
     }
     let mut bytes = vec![0; len];
     input.read_exact(&mut bytes)?;
@@ -294,8 +334,16 @@ mod tests {
     #[test]
     fn recognizes_how_browsers_start_the_host() {
         let args = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert!(is_host_invocation(&args(&["Rajada.exe", "chrome-extension://glkm/", "--parent-window=0"])));
-        assert!(is_host_invocation(&args(&["Rajada", "/x/app.rajada.ponte.json", FIREFOX_EXTENSION_ID])));
+        assert!(is_host_invocation(&args(&[
+            "Rajada.exe",
+            "chrome-extension://glkm/",
+            "--parent-window=0"
+        ])));
+        assert!(is_host_invocation(&args(&[
+            "Rajada",
+            "/x/app.rajada.ponte.json",
+            FIREFOX_EXTENSION_ID
+        ])));
         assert!(!is_host_invocation(&args(&["Rajada.exe"])));
         assert!(!is_host_invocation(&args(&["Rajada.exe", INBOX_FLAG])));
     }
@@ -303,7 +351,10 @@ mod tests {
     #[test]
     fn reads_framed_messages_until_the_browser_closes() {
         let mut input = io::Cursor::new([frame(r#"{"tipo":"ping"}"#), frame("{}")].concat());
-        assert_eq!(read_message(&mut input).unwrap().unwrap(), br#"{"tipo":"ping"}"#);
+        assert_eq!(
+            read_message(&mut input).unwrap().unwrap(),
+            br#"{"tipo":"ping"}"#
+        );
         assert_eq!(read_message(&mut input).unwrap().unwrap(), b"{}");
         assert!(read_message(&mut input).unwrap().is_none());
 
@@ -337,16 +388,27 @@ mod tests {
         let taken = take_inbox(dir.path());
         assert_eq!(taken.len(), 1);
         assert_eq!(taken[0].url, "https://site.com/a.zip");
-        assert_eq!(taken[0].nome.as_deref(), Some("a.zip"), "só o nome, sem a pasta");
+        assert_eq!(
+            taken[0].nome.as_deref(),
+            Some("a.zip"),
+            "só o nome, sem a pasta"
+        );
         assert_eq!(taken[0].cookie.as_deref(), Some("s=1"));
-        assert!(take_inbox(dir.path()).is_empty(), "recolher apaga os arquivos");
+        assert!(
+            take_inbox(dir.path()).is_empty(),
+            "recolher apaga os arquivos"
+        );
     }
 
     #[test]
     fn rejects_other_schemes_and_garbage_without_touching_the_inbox() {
         let dir = tempfile::tempdir().unwrap();
         let never = || -> io::Result<()> { panic!("não deveria abrir o app") };
-        for msg in [r#"{"tipo":"baixar","url":"file:///etc/passwd"}"#, r#"{"tipo":"baixar","url":"javascript:alert(1)"}"#, "lixo"] {
+        for msg in [
+            r#"{"tipo":"baixar","url":"file:///etc/passwd"}"#,
+            r#"{"tipo":"baixar","url":"javascript:alert(1)"}"#,
+            "lixo",
+        ] {
             assert!(!handle(msg.as_bytes(), dir.path(), never).ok, "{msg}");
         }
         assert!(handle(br#"{"tipo":"ping"}"#, dir.path(), never).ok);
@@ -363,9 +425,24 @@ mod tests {
     }
 
     #[test]
+    fn video_flag_arrives_and_old_extensions_default_to_files() {
+        let video: BrowserRequest =
+            serde_json::from_str(r#"{"url":"https://x.com/live.m3u8","video":true}"#).unwrap();
+        assert!(video.video);
+        let file: BrowserRequest =
+            serde_json::from_str(r#"{"url":"https://x.com/a.zip"}"#).unwrap();
+        assert!(!file.video);
+    }
+
+    #[test]
     fn oversized_header_fields_are_dropped() {
         let big = "a".repeat(MAX_HEADER_BYTES + 1);
-        let req = validate(BrowserRequest { url: "https://x.com/a.zip".into(), cookie: Some(big), ..Default::default() }).unwrap();
+        let req = validate(BrowserRequest {
+            url: "https://x.com/a.zip".into(),
+            cookie: Some(big),
+            ..Default::default()
+        })
+        .unwrap();
         assert!(req.cookie.is_none());
     }
 
@@ -376,6 +453,9 @@ mod tests {
         std::fs::write(dir.path().join("2.json.tmp"), "pela metade").unwrap();
         assert!(take_inbox(dir.path()).is_empty());
         assert!(!dir.path().join("1.json").exists());
-        assert!(dir.path().join("2.json.tmp").exists(), "temporário de outra gravação não é tocado");
+        assert!(
+            dir.path().join("2.json.tmp").exists(),
+            "temporário de outra gravação não é tocado"
+        );
     }
 }

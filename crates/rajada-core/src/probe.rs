@@ -26,7 +26,12 @@ impl RemoteInfo {
 /// Pede só o primeiro byte: um `206` prova que o servidor aceita trechos.
 /// `extra` leva os cabeçalhos do navegador (cookies, página de origem), se houver.
 pub async fn probe(client: &Client, url: &str, extra: &HeaderMap) -> Result<RemoteInfo> {
-    let resp = client.get(url).headers(extra.clone()).header(RANGE, "bytes=0-0").send().await?;
+    let resp = client
+        .get(url)
+        .headers(extra.clone())
+        .header(RANGE, "bytes=0-0")
+        .send()
+        .await?;
     let status = resp.status();
     let empty_file = status == StatusCode::RANGE_NOT_SATISFIABLE;
     if !status.is_success() && !empty_file {
@@ -86,12 +91,14 @@ fn filename_from_url(url: &reqwest::Url) -> Option<String> {
     Some(percent_decode(last)).filter(|n| !n.is_empty())
 }
 
-fn percent_decode(text: &str) -> String {
+pub(crate) fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        let hex = bytes.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok());
+        let hex = bytes
+            .get(i + 1..i + 3)
+            .and_then(|h| std::str::from_utf8(h).ok());
         match (bytes[i], hex.and_then(|h| u8::from_str_radix(h, 16).ok())) {
             (b'%', Some(byte)) => {
                 out.push(byte);
@@ -119,8 +126,14 @@ mod tests {
     #[test]
     fn prefers_utf8_filename_from_disposition() {
         let v = "attachment; filename=\"a.zip\"; filename*=UTF-8''v%C3%ADdeo%20novo.mp4";
-        assert_eq!(filename_from_disposition(v).as_deref(), Some("vídeo novo.mp4"));
-        assert_eq!(filename_from_disposition("inline; filename=b.pdf").as_deref(), Some("b.pdf"));
+        assert_eq!(
+            filename_from_disposition(v).as_deref(),
+            Some("vídeo novo.mp4")
+        );
+        assert_eq!(
+            filename_from_disposition("inline; filename=b.pdf").as_deref(),
+            Some("b.pdf")
+        );
         assert_eq!(filename_from_disposition("inline"), None);
     }
 
@@ -134,8 +147,14 @@ mod tests {
             last_modified: lm.map(Into::into),
         };
         let lm = "Wed, 21 Oct 2026 07:28:00 GMT";
-        assert_eq!(info(Some("\"x\""), Some(lm)).if_range_validator(), Some("\"x\""));
-        assert_eq!(info(Some("W/\"x\""), Some(lm)).if_range_validator(), Some(lm));
+        assert_eq!(
+            info(Some("\"x\""), Some(lm)).if_range_validator(),
+            Some("\"x\"")
+        );
+        assert_eq!(
+            info(Some("W/\"x\""), Some(lm)).if_range_validator(),
+            Some(lm)
+        );
         assert_eq!(info(None, None).if_range_validator(), None);
     }
 

@@ -52,9 +52,13 @@ eficiente, feito com tecnologia moderna.
 
 ## Instalar
 
-Baixe o instalador `Rajada_<versão>_x64-setup.exe` na página de versões (Releases) deste repositório
-e abra-o. Ele instala só para o seu usuário, sem pedir senha de administrador. A extensão do
+Baixe o instalador `Rajada_<versão>_x64-setup.exe` na
+[versão mais recente](https://github.com/devmiqueias/rajada/releases/latest) e abra-o. Ele instala só para o seu usuário, sem pedir senha de administrador. A extensão do
 navegador está na pasta [`extension`](extension) (veja o [guia](extension/LEIA-ME.md)).
+
+Para os vídeos saírem em MP4, instale o [FFmpeg](https://ffmpeg.org/) (opcional). No Windows, abra o
+PowerShell e rode `winget install ffmpeg`. Sem ele, os vídeos ficam em `.ts`, que abrem no VLC e no
+player do Windows.
 
 ## Feito com
 

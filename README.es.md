@@ -55,10 +55,14 @@ un gestor de descargas actual y eficiente, hecho con tecnología moderna.
 
 ## Instalar
 
-Descarga el instalador `Rajada_<versión>_x64-setup.exe` desde la página de versiones (Releases) de
-este repositorio y ábrelo. Se instala solo para tu usuario, sin contraseña de administrador. La
+Descarga el instalador `Rajada_<versión>_x64-setup.exe` desde la
+[versión más reciente](https://github.com/devmiqueias/rajada/releases/latest) y ábrelo. Se instala solo para tu usuario, sin contraseña de administrador. La
 extensión del navegador está en la carpeta [`extension`](extension) (consulta la
 [guía](extension/LEIA-ME.md), en portugués).
+
+Para que los videos salgan en MP4, instala [FFmpeg](https://ffmpeg.org/) (opcional). En Windows, abre
+PowerShell y ejecuta `winget install ffmpeg`. Sin él, los videos quedan en `.ts`, que se abren en VLC
+y en el reproductor de Windows.
 
 ## Hecho con
 

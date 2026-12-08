@@ -53,9 +53,13 @@ efficient download manager built with modern technology.
 
 ## Install
 
-Download the `Rajada_<version>_x64-setup.exe` installer from this repository's Releases page and
-open it. It installs for your user only, with no administrator password. The browser extension is
+Download the `Rajada_<version>_x64-setup.exe` installer from the
+[latest release](https://github.com/devmiqueias/rajada/releases/latest) and open it. It installs for your user only, with no administrator password. The browser extension is
 in the [`extension`](extension) folder (see the [guide](extension/LEIA-ME.md), in Portuguese).
+
+For videos to come out as MP4, install [FFmpeg](https://ffmpeg.org/) (optional). On Windows, open
+PowerShell and run `winget install ffmpeg`. Without it, videos stay as `.ts`, which play in VLC and
+the Windows player.
 
 ## Built with
 

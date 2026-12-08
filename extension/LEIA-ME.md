@@ -29,6 +29,9 @@ Depois de instalar, feche e abra o navegador uma vez.
 - Todo download que o navegador começar vai para o Rajada. Se o Rajada não estiver
   instalado ou não responder, o navegador continua baixando sozinho, como antes.
 - Botão direito num link → **Baixar com o Rajada**.
+- Vídeos e lives: quando a página toca um vídeo de streaming, o ícone da extensão mostra um
+  número. Clique nele e escolha **Baixar** (vídeo gravado) ou **Gravar** (live). Vídeos
+  protegidos (Netflix, Globoplay e parecidos) não são baixados.
 - No ícone do Rajada na barra do navegador dá para desligar a captura automática.
 
 ## Privacidade
